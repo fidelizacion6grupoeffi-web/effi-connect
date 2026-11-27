@@ -6,7 +6,7 @@ import { Eye, EyeOff } from "lucide-react";
 
 // Registro con nombre, cédula, correo y clave. La función `registro` crea la cuenta como pendiente: no ve nada
 // hasta que el dueño la apruebe en Usuarios y permisos.
-export function RegistroForm() {
+export function RegistroForm({ primero = false }: { primero?: boolean }) {
   const [datos, setDatos] = useState({ nombre: "", cedula: "", email: "", clave: "", sitio: "" });
   const [verClave, setVerClave] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -35,7 +35,7 @@ export function RegistroForm() {
   if (listo) {
     return (
       <div className="mt-6 space-y-4 text-sm">
-        <p className="text-green">Solicitud enviada. Cuando el administrador te dé acceso podrás entrar con tu correo y tu clave.</p>
+        <p className="text-green">{primero ? "Cuenta creada. Ya eres el dueño del panel: entra con tu correo y tu clave." : "Solicitud enviada. Cuando el administrador te dé acceso podrás entrar con tu correo y tu clave."}</p>
         <Link href="/login" className="btn-primary block text-center w-full rounded-full py-2.5 text-sm font-medium text-white">Ir a entrar</Link>
       </div>
     );
@@ -70,7 +70,7 @@ export function RegistroForm() {
       <input tabIndex={-1} autoComplete="off" value={datos.sitio} onChange={cambiar("sitio")} className="hidden" aria-hidden />
       {error && <p className="text-sm text-red" role="status">{error}</p>}
       <button type="submit" disabled={cargando} className="btn-primary w-full rounded-full py-2.5 text-sm font-medium text-white disabled:opacity-60 transition-opacity">
-        {cargando ? "Enviando…" : "Enviar solicitud"}
+        {cargando ? "Enviando…" : primero ? "Crear mi cuenta" : "Enviar solicitud"}
       </button>
       <Link href="/login" className="block text-center text-xs text-muted hover:text-text transition-colors">Ya tengo cuenta: entrar</Link>
     </form>

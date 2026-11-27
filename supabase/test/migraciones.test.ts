@@ -12,12 +12,10 @@ const STUBS = `
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
-grant usage on schema public to anon, authenticated, service_role;
 
--- Como hace Supabase: lo que se cree en public queda accesible a los tres roles de la API.
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+-- Sin permisos por defecto para la API, como un proyecto creado con "Grant API access to new tables automatically"
+-- apagado: la primera migración (permisos_api_por_defecto) es la que debe darlos.
+alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;
 
 create schema auth;
 create table auth.users (
@@ -681,6 +679,29 @@ describe('migraciones de Supabase', () => {
       expect((await como(dueno, lista))!.funciones_listas).toBe(true);
       const r = await db.query<{ u: string }>(`select public.effi_functions_url() u`);
       expect(r.rows[0]!.u).toBe('https://ejemplo.supabase.co/functions/v1/');
+    });
+  });
+
+  describe('primer registro (app_hay_dueno)', () => {
+    it('la puede consultar cualquiera, sin sesión, y dice si ya hay dueño', async () => {
+      const r = await db.query<{ anon: boolean; hay: boolean }>(`
+        select has_function_privilege('anon', 'public.app_hay_dueno()', 'execute') anon, public.app_hay_dueno() hay`);
+      expect(r.rows[0]).toEqual({ anon: true, hay: true });
+    });
+  });
+
+  describe('permisos de la API sin depender de la configuración del proyecto', () => {
+    it('las tablas de public quedan accesibles a authenticated (el acceso real lo decide RLS)', async () => {
+      const r = await db.query<{ sin: number }>(`
+        select count(*)::int sin from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind = 'r' and not has_table_privilege('authenticated', c.oid, 'select')`);
+      expect(r.rows[0]!.sin).toBe(0);
+    });
+    it('las vistas materializadas internas siguen cerradas para la API', async () => {
+      const r = await db.query<{ a: boolean; b: boolean }>(`
+        select has_table_privilege('authenticated', 'public.effi_mv_dia_dim', 'select') a,
+               has_table_privilege('anon', 'public.effi_mv_guia_wallet', 'select') b`);
+      expect(r.rows[0]).toEqual({ a: false, b: false });
     });
   });
 });
