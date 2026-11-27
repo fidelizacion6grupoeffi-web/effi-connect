@@ -6,7 +6,10 @@ import { Check, Copy, KeyRound, Pause, Pencil, Play, Plus, Radio } from "lucide-
 import { createClient } from "@/lib/supabase/client";
 import { entero, haceCuanto } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
-import { DIAS_VIGENCIA_KEY, NEGOCIOS, NOMBRE_EVENTO, PAISES_CONFIG, armarSlug, eventosDe, type TipoCuenta } from "@/lib/configuracion";
+import {
+  ACCIONES_EFFI, DIAS_VIGENCIA_KEY, EVENTO_RE, NEGOCIOS, PAISES_CONFIG, RECURSOS_EFFI, armarSlug, eventosDe, nombreEvento, refrescaPanel,
+  type TipoCuenta,
+} from "@/lib/configuracion";
 
 // Configuración (solo el dueño). Todo lo que antes se hacía pegando SQL en Supabase:
 // 1. Conectar una cuenta de Effi (país, tipo de negocio, nombre y API key). Se puede conectar más de una.
@@ -18,7 +21,7 @@ type Cuenta = {
   slug: string; nombre: string; tipo: TipoCuenta; pais: string; activa: boolean;
   tiene_key: boolean; key_guardada_en: string | null; guias: number; ultimo_ok: string | null; error: string | null;
   carga: { recurso: string; estado: "pendiente" | "listo" | "error" }[];
-  secretos: string[]; avisos: number; ultimos_avisos: Record<string, string>;
+  secretos: string[]; avisos: number; ultimos_avisos: Record<string, string>; pendientes?: Record<string, string>;
 };
 export type DatosConfig = { funciones_listas: boolean; cuentas: Cuenta[] };
 
@@ -174,8 +177,6 @@ function TarjetaCuenta({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: s
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const estado = estadoDe(c);
-  const eventos = eventosDe(c.tipo);
-  const conSecreto = eventos.filter((e) => c.secretos.includes(e)).length;
   const cargando = c.carga.filter((j) => j.estado === "pendiente").length;
   const diasKey = c.key_guardada_en ? Math.floor((Date.now() - new Date(c.key_guardada_en).getTime()) / 86400000) : null;
   const porVencer = diasKey !== null && diasKey >= DIAS_VIGENCIA_KEY - 30;
@@ -201,7 +202,7 @@ function TarjetaCuenta({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: s
           <div className="mt-0.5 text-xs text-muted">
             {entero(c.guias)} guías cargadas
             {cargando > 0 && ` · trayendo la historia (${c.carga.length - cargando} de ${c.carga.length} partes listas)`}
-            {` · avisos en vivo: ${conSecreto} de ${eventos.length} con secreto, ${entero(c.avisos)} recibidos`}
+            {` · avisos en vivo: ${c.secretos.length} ${c.secretos.length === 1 ? "evento" : "eventos"} con secreto, ${entero(c.avisos)} recibidos`}
           </div>
           {porVencer && <div className="mt-1 text-xs text-amber">La API key se guardó hace {diasKey} días y vence a los {DIAS_VIGENCIA_KEY}: renuévala en Effi y pégala de nuevo.</div>}
         </div>
@@ -254,8 +255,18 @@ function Avisos({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: string; 
   const [copiado, setCopiado] = useState(false);
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const eventos = eventosDe(c.tipo);
-  const faltan = eventos.filter((e) => !c.secretos.includes(e)).length;
+  const [agregados, setAgregados] = useState<string[]>([]);
+  const pendientes = c.pendientes ?? {};
+  const recomendados = eventosDe(c.tipo);
+  // Otros eventos de Effi: los que ya tienen secreto, los que ya llegaron, los que llegaron sin secreto y los que el
+  // dueño agregó en esta visita.
+  const otros = useMemo(() => {
+    const todos = new Set([...c.secretos, ...Object.keys(c.ultimos_avisos), ...Object.keys(pendientes), ...agregados]);
+    return [...todos].filter((e) => EVENTO_RE.test(e) && !recomendados.includes(e)).sort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.secretos, c.ultimos_avisos, c.pendientes, agregados, c.tipo]);
+  const usados = [...recomendados, ...otros].filter((e) => c.ultimos_avisos[e] || pendientes[e]);
+  const faltan = c.secretos.length > 0 ? usados.filter((e) => !c.secretos.includes(e)).length + Object.keys(pendientes).filter((e) => !usados.includes(e)).length : 0;
 
   const copiar = async () => {
     try { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 1500); } catch { /* sin portapapeles */ }
@@ -264,6 +275,13 @@ function Avisos({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: string; 
     setError(null);
     const { error } = await createClient().rpc("app_config_borrar_secretos", { p_cuenta: c.slug });
     setConfirmarBorrado(false);
+    if (error) setError(error.message); else onCambio();
+  }
+  async function quitar(evento: string) {
+    setError(null);
+    setAgregados((a) => a.filter((e) => e !== evento));
+    if (!c.secretos.includes(evento) && !pendientes[evento]) return;
+    const { error } = await createClient().rpc("app_config_quitar_evento", { p_cuenta: c.slug, p_evento: evento });
     if (error) setError(error.message); else onCambio();
   }
 
@@ -284,19 +302,40 @@ function Avisos({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: string; 
             <button onClick={copiar} className={BOTON}>{copiado ? <Check size={14} /> : <Copy size={14} />} {copiado ? "Copiada" : "Copiar"}</button>
           </div>
         </li>
-        <li>Crea un webhook por cada evento de la lista, todos con la misma dirección.</li>
+        <li>Crea un webhook por cada evento que quieras recibir, todos con la misma dirección. Sirve <b>cualquier evento de Effi</b>, no solo los recomendados.</li>
         <li>Al guardar cada uno, Effi muestra un <b>secreto</b> una sola vez: pégalo aquí, en la fila de ese evento.</li>
       </ol>
-      {c.secretos.length > 0 && faltan > 0 && (
+      {faltan > 0 && (
         <p className="rounded-lg border border-amber/40 bg-amber/[0.06] px-3 py-2 text-xs">
-          Faltan {faltan} secretos. Mientras falten, los avisos de esos eventos se rechazan: guarda el de cada webhook que hayas creado en Effi.
+          Hay {faltan} {faltan === 1 ? "evento que está llegando sin secreto" : "eventos que están llegando sin secreto"}. Mientras falte, esos avisos se rechazan: pega el secreto de cada webhook que hayas creado en Effi.
         </p>
       )}
-      <div className="divide-y divide-line rounded-xl border border-line">
-        {eventos.map((e) => (
-          <FilaEvento key={e} cuenta={c.slug} evento={e} guardado={c.secretos.includes(e)} ultimo={c.ultimos_avisos[e]} onListo={onCambio} />
-        ))}
+
+      <div>
+        <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Recomendados para este panel</div>
+        <div className="divide-y divide-line rounded-xl border border-line">
+          {recomendados.map((e) => (
+            <FilaEvento key={e} cuenta={c.slug} evento={e} guardado={c.secretos.includes(e)} ultimo={c.ultimos_avisos[e]} pendiente={pendientes[e]} onListo={onCambio} />
+          ))}
+        </div>
       </div>
+
+      <div>
+        <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Otros eventos de Effi</div>
+        <p className="mb-2 text-xs text-muted">
+          Clientes, artículos, facturas, inventario, contabilidad y los demás. El panel los recibe y comprueba su firma; solo los de guías, novedades, wallet, ventas y compras cambian los datos que ves aquí. Si creas en Effi un webhook de un evento que no está en la lista, aparecerá aquí solo cuando llegue su primer aviso.
+        </p>
+        {otros.length > 0 && (
+          <div className="mb-2 divide-y divide-line rounded-xl border border-line">
+            {otros.map((e) => (
+              <FilaEvento key={e} cuenta={c.slug} evento={e} guardado={c.secretos.includes(e)} ultimo={c.ultimos_avisos[e]} pendiente={pendientes[e]}
+                onListo={onCambio} onQuitar={() => quitar(e)} abiertoAlInicio={agregados.includes(e) && !c.secretos.includes(e)} />
+            ))}
+          </div>
+        )}
+        <AgregarEvento existentes={[...recomendados, ...otros]} onAgregar={(e) => setAgregados((a) => [...a, e])} />
+      </div>
+
       {error && <p className="text-sm text-red">{error}</p>}
       {c.secretos.length > 0 && (
         confirmarBorrado ? (
@@ -306,15 +345,61 @@ function Avisos({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: string; 
             <button onClick={() => setConfirmarBorrado(false)} className={BOTON}>No</button>
           </div>
         ) : (
-          <button onClick={() => setConfirmarBorrado(true)} className="text-xs text-muted underline hover:text-text">Borrar secretos</button>
+          <button onClick={() => setConfirmarBorrado(true)} className="text-xs text-muted underline hover:text-text">Borrar todos los secretos</button>
         )
       )}
     </div>
   );
 }
 
-function FilaEvento({ cuenta, evento, guardado, ultimo, onListo }: { cuenta: string; evento: string; guardado: boolean; ultimo?: string; onListo: () => void }) {
+// Agregar un evento de Effi que no está en la lista: se elige sobre qué (recurso) y qué pasó (acción), o se escribe
+// el código tal como lo muestra Effi.
+function AgregarEvento({ existentes, onAgregar }: { existentes: string[]; onAgregar: (evento: string) => void }) {
   const [abierto, setAbierto] = useState(false);
+  const [recurso, setRecurso] = useState("cliente");
+  const [accion, setAccion] = useState("crear");
+  const [codigo, setCodigo] = useState("");
+  const evento = (codigo.trim().toLowerCase() || `${recurso}.${accion}`);
+  const valido = EVENTO_RE.test(evento);
+  const repetido = existentes.includes(evento);
+
+  if (!abierto) {
+    return <button onClick={() => setAbierto(true)} className={BOTON}><Plus size={14} /> Agregar otro evento de Effi</button>;
+  }
+  return (
+    <div className="rounded-xl border border-blue/40 bg-blue/[0.04] p-3 space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block text-xs text-muted">¿Sobre qué quieres que avise?
+          <select value={recurso} onChange={(e) => { setRecurso(e.target.value); setCodigo(""); }} className={`${CAMPO} mt-1 text-text`}>
+            {Object.entries(RECURSOS_EFFI).sort((a, b) => a[1].localeCompare(b[1], "es")).map(([k, v]) => <option key={k} value={k}>{v[0].toUpperCase() + v.slice(1)}</option>)}
+          </select>
+        </label>
+        <label className="block text-xs text-muted">¿Cuándo?
+          <select value={accion} onChange={(e) => { setAccion(e.target.value); setCodigo(""); }} className={`${CAMPO} mt-1 text-text`}>
+            {Object.entries(ACCIONES_EFFI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="block text-xs text-muted">O escribe el código del evento tal como lo muestra Effi (opcional)
+        <input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="por ejemplo: factura_v.crear" className={`${CAMPO} mt-1 font-mono text-text`} />
+      </label>
+      <p className="text-xs text-muted">
+        Se agregará <span className="font-mono text-text">{evento}</span>
+        {!valido && <span className="text-red"> · El código lleva minúsculas, guiones bajos y un punto (recurso.acción).</span>}
+        {valido && repetido && <span className="text-red"> · Ese evento ya está en la lista.</span>}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button disabled={!valido || repetido} onClick={() => { onAgregar(evento); setAbierto(false); setCodigo(""); }} className="btn-primary px-4 py-2 text-sm disabled:opacity-50">Agregar a la lista</button>
+        <button onClick={() => setAbierto(false)} className={BOTON}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+function FilaEvento({ cuenta, evento, guardado, ultimo, pendiente, onListo, onQuitar, abiertoAlInicio = false }: {
+  cuenta: string; evento: string; guardado: boolean; ultimo?: string; pendiente?: string; onListo: () => void; onQuitar?: () => void; abiertoAlInicio?: boolean;
+}) {
+  const [abierto, setAbierto] = useState(abiertoAlInicio);
   const [secreto, setSecreto] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -333,15 +418,18 @@ function FilaEvento({ cuenta, evento, guardado, ultimo, onListo }: { cuenta: str
     <div className="px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <div>{NOMBRE_EVENTO[evento] ?? evento}</div>
+          <div>{nombreEvento(evento)}</div>
           <div className="text-xs text-muted">
             <span className="font-mono">{evento}</span>
-            {ultimo ? ` · último aviso ${haceCuanto(ultimo)}` : " · aún no ha llegado ningún aviso"}
+            {ultimo ? ` · último aviso ${haceCuanto(ultimo)}` : pendiente ? "" : " · aún no ha llegado ningún aviso"}
+            {!refrescaPanel(evento) && " · se recibe, pero no cambia los datos del panel"}
           </div>
+          {pendiente && !guardado && <div className="text-xs text-amber">Effi ya está enviando este evento ({haceCuanto(pendiente)}), pero falta su secreto: pégalo para aceptarlo.</div>}
         </div>
         <div className="flex items-center gap-2">
           {guardado && <span className="inline-flex items-center gap-1 text-xs text-green"><Check size={14} /> Secreto guardado</span>}
           <button onClick={() => setAbierto(!abierto)} className={BOTON}>{abierto ? "Cerrar" : guardado ? "Cambiar secreto" : "Pegar secreto"}</button>
+          {onQuitar && <button onClick={onQuitar} className={BOTON} title="Quitar este evento de la lista y borrar su secreto">Quitar</button>}
         </div>
       </div>
       {abierto && (

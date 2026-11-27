@@ -694,7 +694,8 @@ describe('migraciones de Supabase', () => {
     it('las tablas de public quedan accesibles a authenticated (el acceso real lo decide RLS)', async () => {
       const r = await db.query<{ sin: number }>(`
         select count(*)::int sin from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'public' and c.relkind = 'r' and not has_table_privilege('authenticated', c.oid, 'select')`);
+        where n.nspname = 'public' and c.relkind = 'r' and not has_table_privilege('authenticated', c.oid, 'select')
+          and c.relname <> 'effi_webhook_pendientes'`); // esa tabla es solo del servidor, a propósito
       expect(r.rows[0]!.sin).toBe(0);
     });
     it('las vistas materializadas internas siguen cerradas para la API', async () => {
@@ -702,6 +703,45 @@ describe('migraciones de Supabase', () => {
         select has_table_privilege('authenticated', 'public.effi_mv_dia_dim', 'select') a,
                has_table_privilege('anon', 'public.effi_mv_guia_wallet', 'select') b`);
       expect(r.rows[0]).toEqual({ a: false, b: false });
+    });
+  });
+
+  describe('avisos en vivo de cualquier evento de Effi', () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    const lista = async () =>
+      (await db.query<{ d: { cuentas: { slug: string; secretos: string[]; pendientes: Record<string, string> }[] } }>(`select public.app_config_lista() d`)).rows[0]!.d;
+    const cuenta = async () => (await como(dueno, lista)).cuentas.find((c) => c.slug === 'CFG_GT_CO')!;
+
+    it('un evento sin secreto queda anotado como pendiente (solo lo anota el servidor)', async () => {
+      await db.exec(`select public.effi_webhook_pendiente('CFG_GT_CO', 'cliente.crear'); select public.effi_webhook_pendiente('CFG_GT_CO', 'cliente.crear');`);
+      await db.exec(`select public.effi_webhook_pendiente('CFG_GT_CO', 'NO VALIDO'); select public.effi_webhook_pendiente('NO_EXISTE_CO', 'cliente.crear');`);
+      const r = await db.query<{ n: number; veces: number }>(`select count(*)::int n, max(veces)::int veces from public.effi_webhook_pendientes`);
+      expect(r.rows[0]).toEqual({ n: 1, veces: 2 });
+      expect(Object.keys((await cuenta()).pendientes)).toEqual(['cliente.crear']);
+      await expect(como(otro, () => db.query(`select public.effi_webhook_pendiente('CFG_GT_CO', 'cliente.crear')`))).rejects.toThrow(/permission denied/);
+      await expect(como(otro, () => db.query(`select * from public.effi_webhook_pendientes`))).rejects.toThrow(/permission denied/);
+    });
+
+    it('al guardar su secreto deja de estar pendiente, y se puede quitar', async () => {
+      await como(dueno, () => db.query(`select public.app_config_guardar_secreto('CFG_GT_CO', 'cliente.crear', $1)`, ['b'.repeat(64)]));
+      let c = await cuenta();
+      expect(c.pendientes).toEqual({});
+      expect(c.secretos).toContain('cliente.crear');
+      await expect(como(otro, () => db.query(`select public.app_config_quitar_evento('CFG_GT_CO', 'cliente.crear')`))).rejects.toThrow(/Solo el dueño/);
+      await como(dueno, () => db.query(`select public.app_config_quitar_evento('CFG_GT_CO', 'cliente.crear')`));
+      c = await cuenta();
+      expect(c.secretos).not.toContain('cliente.crear');
+      expect(c.secretos).toContain('guia_transporte.crear');
+    });
+
+    it('no acepta más de 300 eventos distintos por cuenta', async () => {
+      await db.exec(`insert into public.effi_webhook_pendientes (cuenta, evento)
+        select 'CFG_GT_CO', 'x.' || translate(i::text, '0123456789', 'abcdefghij') from generate_series(1, 300) i`);
+      await db.exec(`select public.effi_webhook_pendiente('CFG_GT_CO', 'otro.evento')`);
+      const r = await db.query<{ n: number }>(`select count(*)::int n from public.effi_webhook_pendientes where cuenta = 'CFG_GT_CO'`);
+      expect(r.rows[0]!.n).toBe(300);
+      await db.exec(`delete from public.effi_webhook_pendientes`);
     });
   });
 });

@@ -13,6 +13,9 @@ const MAX_BYTES = 1_000_000;
 const CUENTA_RE = /^[A-Z0-9_]{3,32}$/;
 const REINTENTOS = 5;
 const ESPERA_MS = 3_000;
+const EVENTO_RE = /^[a-z_]+\.[a-z_]+$/;
+// Eventos que cambian lo que el panel muestra (guías, estados, novedades, wallet, ventas y compras).
+const USA_SYNC_RE = /^(guia_transporte|hist_est_guia_transporte|novedad_guia_transporte|gestion_novedad_guia_transporte|movimiento_dinero_effi|solicitud_retiro_cuenta_effi|transferencia_cuenta_effi|remision_v|factura_v|remision_c|factura_c)\./;
 const FRENO_S = 5; // como máximo un disparo cada 5 s: el sync en total y la vigilancia por cuenta
 
 const json = (status: number, body: unknown) =>
@@ -80,8 +83,10 @@ async function procesar(id: number, cuenta: string, evento: string, recibido: st
     const venta = /^(orden_v|remision_v|factura_v)\./.test(evento);
     const pasos: string[] = [];
     if (venta) pasos.push(await vigilar(cuenta, recibido, token));
-    // Una remisión o factura suele crear guía: también se relee el sync.
-    if (!evento.startsWith('orden_v.')) pasos.push(await sincronizar(recibido, token));
+    // Una remisión o factura suele crear guía: también se relee el sync. Los eventos de otros módulos de Effi
+    // (clientes, artículos, contabilidad…) se reciben y quedan registrados, pero no gastan llamadas a la API.
+    if (!evento.startsWith('orden_v.') && (!evento || USA_SYNC_RE.test(evento))) pasos.push(await sincronizar(recibido, token));
+    if (!pasos.length) pasos.push('registrado: el panel no usa este evento');
     await sb(`effi_webhook_events?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ procesado_en: new Date().toISOString(), error: null }) });
     console.log('effi-webhook', cuenta, evento, pasos.join(' · '));
   } catch (e) {
@@ -118,7 +123,13 @@ Deno.serve(async (req) => {
   // Si la cuenta guardó algún secreto, todo aviso debe traer un evento con secreto y firma válida (fail-closed).
   if (await rpc('effi_webhook_requiere_firma', { p_cuenta: cuenta })) {
     const secreto: string | null = evento ? await rpc('effi_webhook_secreto', { p_cuenta: cuenta, p_evento: evento }) : null;
-    if (!secreto || !(await firmaValida(raw, firma, secreto))) return json(401, { ok: false, mensaje: 'Firma inválida' });
+    if (!secreto) {
+      // Evento de Effi que todavía no tiene secreto en el panel: no se acepta, pero se anota su nombre para que
+      // Configuración lo muestre y el dueño pueda pegar el secreto (sirve para cualquier evento de Effi).
+      if (EVENTO_RE.test(evento)) await rpc('effi_webhook_pendiente', { p_cuenta: cuenta, p_evento: evento }).catch(() => {});
+      return json(401, { ok: false, mensaje: 'Firma inválida' });
+    }
+    if (!(await firmaValida(raw, firma, secreto))) return json(401, { ok: false, mensaje: 'Firma inválida' });
   }
 
   let fila: { id: number; recibido_en: string } | undefined;
