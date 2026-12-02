@@ -17,7 +17,7 @@ export const viewport: Viewport = {
 };
 
 // Pone el tema guardado (o el del sistema) antes de pintar, para que no parpadee de claro a oscuro.
-const TEMA = `(function(){try{var t=localStorage.getItem("tema");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";if(t==="oscuro")document.documentElement.classList.add("dark")}catch(e){}})()`;
+const TEMA = `(function(){try{var t=localStorage.getItem("tema");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"oscuro":"claro";if(t==="oscuro")document.documentElement.classList.add("dark");if(localStorage.getItem("movimiento")==="no")document.documentElement.dataset.quieto="1"}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

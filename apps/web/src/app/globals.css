@@ -256,3 +256,136 @@ body {
 .barra-x::-webkit-scrollbar-track { background: color-mix(in srgb, var(--tint) 5%, transparent); }
 .barra-x::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--blue-2) 55%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
 .barra-x::-webkit-scrollbar-thumb:hover { background-color: var(--blue-2); }
+
+/* ✨ Estilo "neo" (panel en modo solo fidelización): fondo oscuro con auroras que se mueven, tarjetas de vidrio y luz
+   de neón que marca el estado. Siempre oscuro. Las animaciones se apagan con el botón del menú (html[data-quieto])
+   o si el sistema pide menos movimiento. */
+.neo {
+  --bg: #060914;
+  --panel: rgb(20 26 56 / 0.58);
+  --panel-2: rgb(30 38 78 / 0.6);
+  --line: rgb(160 180 255 / 0.14);
+  --line-strong: rgb(160 180 255 / 0.28);
+  --text: #eef1ff;
+  --muted: #a7b0d4;
+  --navy: #060914;
+  --blue: #4f46e5;
+  --blue-2: #7fd4ff;
+  --cyan: #2ee6ff;
+  --green: #3df0a2;
+  --amber: #ffc24d;
+  --red: #ff5d7d;
+  --tint: #ffffff;
+  --sombra: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 24px 48px -28px rgb(0 0 0 / 0.9);
+  --neon: linear-gradient(90deg, #4f46e5, #7c3aed 55%, #c026d3);
+  color-scheme: dark;
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  accent-color: var(--cyan);
+}
+.neo .zona-marina {
+  --bg: transparent;
+  --panel: rgb(20 26 56 / 0.58);
+  --line: rgb(160 180 255 / 0.14);
+  --text: #eef1ff;
+  --muted: #a7b0d4;
+  --blue: #4f46e5;
+  --blue-2: #7fd4ff;
+  background: rgb(8 11 28 / 0.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+
+/* Fondo: tres auroras que derivan, una cuadrícula tenue y una luz que sigue al cursor. */
+.neo-fondo { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.neo-fondo i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.5; will-change: transform; }
+.neo-fondo i:nth-child(1) { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: #4f46e5; animation: neo-deriva-a 26s ease-in-out infinite alternate; }
+.neo-fondo i:nth-child(2) { width: 38vw; height: 38vw; right: -8vw; top: 12vh; background: #c026d3; opacity: 0.38; animation: neo-deriva-b 32s ease-in-out infinite alternate; }
+.neo-fondo i:nth-child(3) { width: 42vw; height: 42vw; left: 28vw; bottom: -22vw; background: #06b6d4; opacity: 0.32; animation: neo-deriva-c 38s ease-in-out infinite alternate; }
+.neo-fondo::before {
+  content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(rgb(160 180 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(160 180 255 / 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
+}
+.neo-fondo::after {
+  content: ""; position: absolute; width: 520px; height: 520px; left: 0; top: 0; border-radius: 50%;
+  background: radial-gradient(circle, rgb(127 212 255 / 0.16), transparent 65%);
+  transform: translate(calc(var(--mx, -999px) - 260px), calc(var(--my, -999px) - 260px));
+}
+@keyframes neo-deriva-a { to { transform: translate(18vw, 14vh) scale(1.2); } }
+@keyframes neo-deriva-b { to { transform: translate(-22vw, 18vh) scale(0.85); } }
+@keyframes neo-deriva-c { to { transform: translate(-14vw, -20vh) scale(1.15); } }
+
+@layer components {
+.neo .card {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.015) 45%), var(--panel);
+  border-color: var(--line);
+  border-radius: 1rem;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  animation: neo-entra 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.neo .card:hover { border-color: var(--line-strong); box-shadow: var(--sombra), 0 0 42px -18px #7c3aed; }
+}
+.neo main .card:nth-of-type(2) { animation-delay: 0.07s; }
+.neo main .card:nth-of-type(3) { animation-delay: 0.14s; }
+.neo main .card:nth-of-type(4) { animation-delay: 0.21s; }
+@keyframes neo-entra { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
+
+/* Cifras del resumen: borde de neón del color de su estado; se elevan al pasar el cursor. */
+.neo .tile-fide { box-shadow: var(--sombra), inset 3px 0 0 var(--brillo), 0 0 34px -14px var(--brillo); border-left-color: var(--brillo); }
+.neo .tile-fide:hover { transform: translateY(-4px); box-shadow: var(--sombra), inset 3px 0 0 var(--brillo), 0 0 46px -10px var(--brillo); }
+.neo .tile-fide b { text-shadow: 0 0 26px color-mix(in srgb, var(--brillo) 70%, transparent); }
+
+/* Títulos: resplandor y una línea de neón que se despliega. */
+.neo h1 { text-shadow: 0 0 34px rgb(124 58 237 / 0.55); }
+.neo h1::after { content: ""; display: block; height: 3px; width: 5.5rem; margin-top: 0.6rem; border-radius: 999px; background: var(--neon); box-shadow: 0 0 16px #7c3aed; transform-origin: left; animation: neo-linea 0.9s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes neo-linea { from { transform: scaleX(0); opacity: 0; } }
+
+/* Menú y botones principales: degradado de neón con un brillo que los recorre. */
+.neo nav a { transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+.neo nav a:hover { transform: translateX(3px); }
+.neo nav a[aria-current="page"], .neo .btn-primary, .neo button[aria-pressed="true"].bg-blue {
+  background: var(--neon); border-color: transparent; color: #fff;
+  box-shadow: 0 0 24px -6px #7c3aed, 0 1px 0 rgb(255 255 255 / 0.18) inset;
+}
+.neo .btn-primary { position: relative; overflow: hidden; transition: transform 0.15s ease, box-shadow 0.2s ease; }
+.neo .btn-primary:hover { background: var(--neon); transform: translateY(-1px); box-shadow: 0 0 34px -4px #a855f7, 0 1px 0 rgb(255 255 255 / 0.18) inset; }
+.neo .btn-primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%); transform: translateX(-120%); }
+.neo .btn-primary:hover::after { transform: translateX(120%); transition: transform 0.7s ease; }
+
+/* Tablas: las filas entran en cascada y la que está bajo el cursor se ilumina. */
+.neo .tabla th { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; background: rgb(255 255 255 / 0.03); }
+.neo .tabla tbody tr { transition: background-color 0.15s ease, box-shadow 0.15s ease; animation: neo-fila 0.45s ease-out both; }
+.neo .tabla tbody tr:hover { background: rgb(127 212 255 / 0.07); box-shadow: inset 3px 0 0 var(--cyan); }
+.neo .tabla tbody tr:nth-child(1) { animation-delay: 0.04s; } .neo .tabla tbody tr:nth-child(2) { animation-delay: 0.08s; }
+.neo .tabla tbody tr:nth-child(3) { animation-delay: 0.12s; } .neo .tabla tbody tr:nth-child(4) { animation-delay: 0.16s; }
+.neo .tabla tbody tr:nth-child(5) { animation-delay: 0.2s; } .neo .tabla tbody tr:nth-child(6) { animation-delay: 0.24s; }
+.neo .tabla tbody tr:nth-child(7) { animation-delay: 0.28s; } .neo .tabla tbody tr:nth-child(8) { animation-delay: 0.32s; }
+.neo .tabla tbody tr:nth-child(n + 9) { animation-delay: 0.36s; }
+@keyframes neo-fila { from { opacity: 0; transform: translateX(-10px); } }
+
+/* Gráfica pequeña de cada cliente: la línea se dibuja. Cumpleaños de hoy: el día late. */
+.neo .chispa-linea { stroke: var(--cyan); filter: drop-shadow(0 0 4px var(--cyan)); stroke-dasharray: 1; stroke-dashoffset: 1; animation: neo-traza 1.3s 0.25s ease-out forwards; }
+.neo .chispa-area { fill: var(--cyan); }
+.neo .chispa-punto { fill: #fff; filter: drop-shadow(0 0 5px var(--cyan)); }
+@keyframes neo-traza { to { stroke-dashoffset: 0; } }
+.neo .cumple-hoy { background: var(--neon); animation: neo-late 2s ease-in-out infinite; }
+@keyframes neo-late { 0%, 100% { box-shadow: 0 0 0 0 rgb(168 85 247 / 0.55); } 50% { box-shadow: 0 0 0 9px rgb(168 85 247 / 0); } }
+.neo input:focus, .neo select:focus, .neo textarea:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgb(46 230 255 / 0.18); }
+
+html[data-quieto] .neo *, html[data-quieto] .neo *::before, html[data-quieto] .neo *::after { animation: none !important; transition: none !important; }
+html[data-quieto] .neo .chispa-linea { stroke-dashoffset: 0; }
+html[data-quieto] .neo .card, html[data-quieto] .neo .zona-marina { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-quieto] .neo { --panel: #121935; }
+html[data-quieto] .neo-fondo::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .neo *, .neo *::before, .neo *::after { animation: none !important; transition: none !important; }
+  .neo .chispa-linea { stroke-dashoffset: 0; }
+  .neo-fondo::after { display: none; }
+}

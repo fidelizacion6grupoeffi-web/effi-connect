@@ -10,6 +10,7 @@ import { esSocio, tieneModulo, type Acceso } from "@/lib/modulos";
 import { Logo } from "./ui";
 import { Salir } from "./salir";
 import { CambiarTema } from "./tema";
+import { CambiarMovimiento } from "./neo";
 
 export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista, porAceptar = 0, conProveeduria = false, soloProveeduria = false }: {
   acceso: Acceso; email: string; ultimoSync: string; sociedad: string; sociedades: string[] | null; vista: string | null;
@@ -125,7 +126,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           </span>
         )}
         <div className="flex items-center gap-1.5">
-          <CambiarTema />
+          {soloFide ? <CambiarMovimiento /> : <CambiarTema />}
           {email !== "acceso-libre@effi-connect.invalid" && <Salir email={email} />}
         </div>
       </div>
@@ -141,7 +142,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           <span className="font-display font-semibold tracking-tight">Effi Connect</span>
         </div>
         <div className="flex items-center gap-2">
-          <CambiarTema />
+          {soloFide ? <CambiarMovimiento /> : <CambiarTema />}
           <button onClick={() => setAbierto(!abierto)} className="rounded-xl border border-line p-2 text-muted hover:text-text" aria-label={abierto ? "Cerrar menú" : "Abrir menú"} aria-expanded={abierto}>
             {abierto ? <X size={18} /> : <Menu size={18} />}
           </button>

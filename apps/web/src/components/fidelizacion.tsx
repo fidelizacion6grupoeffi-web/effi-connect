@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import readXlsxFile from "read-excel-file/browser";
 import { createClient } from "@/lib/supabase/client";
+import { Contador } from "./neo";
 import {
   MESES, NIVELES, REGLAS_BASE, claveCumple, evaluar, fmt, leerExcel, mesesAtrasados, nomMes, nomMesLargo, pct, siguienteMes, tendencia, tramosDe, waLink,
   type Cliente, type Clientes, type Cumple, type Cumples, type DatosFide, type Evaluacion, type Felicitados, type Hoja, type Reglas, type Tendencia, type Tono,
@@ -180,9 +181,9 @@ function Resumen() {
     if (d < base) d = new Date(hoy.getFullYear() + 1, x.mes - 1, x.dia).getTime();
     return { x, dias: Math.round((d - base) / 864e5) };
   }).filter((y) => y.dias <= 14).sort((a, b) => a.dias - b.dias).slice(0, 8);
-  const tile = (href: string, n: number, t: string, borde: string) => (
-    <Link href={href} className={`card block border-l-4 p-4 ${borde}`}>
-      <b className="num block font-display text-3xl font-extrabold">{n}</b>
+  const tile = (href: string, n: number, t: string, color: "red" | "green" | "amber" | "blue-2") => (
+    <Link href={href} className="card tile-fide block border-l-4 p-4" style={{ borderLeftColor: `var(--${color})`, "--brillo": `var(--${color})` } as CSSProperties}>
+      <b className="num block font-display text-3xl font-extrabold"><Contador n={n} /></b>
       <span className="text-xs text-muted">{t}</span>
     </Link>
   );
@@ -193,10 +194,10 @@ function Resumen() {
       <Cabecera titulo="🎯 Resumen" sub={`Lo que necesita tu atención hoy, ${hoy.toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" })}. ${filas.length} clientes fidelizados.`} />
       <AvisoAtraso />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tile("/fidelizacion/bonificacion", revisar.length, "bonificaciones por revisar", revisar.length ? "border-l-red" : "border-l-green")}
-        {tile("/fidelizacion/cumpleanos", delMes.length, `cumpleaños en ${MESES[mes - 1]}${hoyC ? ` · ${hoyC} hoy` : ""}`, "border-l-blue")}
-        {tile("/fidelizacion/volumen", caen.length, "clientes con caída de envíos", caen.length ? "border-l-amber" : "border-l-green")}
-        {tile("/fidelizacion/volumen", crecen.length, "clientes creciendo", "border-l-green")}
+        {tile("/fidelizacion/bonificacion", revisar.length, "bonificaciones por revisar", revisar.length ? "red" : "green")}
+        {tile("/fidelizacion/cumpleanos", delMes.length, `cumpleaños en ${MESES[mes - 1]}${hoyC ? ` · ${hoyC} hoy` : ""}`, "blue-2")}
+        {tile("/fidelizacion/volumen", caen.length, "clientes con caída de envíos", caen.length ? "amber" : "green")}
+        {tile("/fidelizacion/volumen", crecen.length, "clientes creciendo", "green")}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         <Tarjeta titulo="Bonificación por revisar" cabecera={ver("/fidelizacion/bonificacion", "Ver todas")}>
@@ -258,7 +259,7 @@ function FilaCumple({ x, estado }: { x: Cumple; estado: "" | "hoy" | "pasado" })
   }
   return (
     <div className={`grid grid-cols-[3.25rem_1fr_auto] items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0 ${estado === "pasado" ? "opacity-60" : ""}`}>
-      <div className={`rounded-lg py-1.5 text-center font-display text-xl font-extrabold leading-none ${estado === "hoy" ? "bg-blue text-white" : "bg-blue-2/15 text-blue-2"}`} title={`${x.dia} de ${MESES[x.mes - 1]}`}>
+      <div className={`rounded-lg py-1.5 text-center font-display text-xl font-extrabold leading-none ${estado === "hoy" ? "cumple-hoy bg-blue text-white" : "bg-blue-2/15 text-blue-2"}`} title={`${x.dia} de ${MESES[x.mes - 1]}`}>
         {x.dia}<div className="mt-1 text-[10px] font-semibold uppercase">{MESES[x.mes - 1]!.slice(0, 3)}</div>
       </div>
       <div className="min-w-0">
@@ -301,9 +302,9 @@ function Chispa({ serie }: { serie: (number | null)[] }) {
   const linea = pts.map((p) => p.join(",")).join(" ");
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={`Guías por mes: ${vals.join(", ")}`}>
-      <polygon points={`3,${h - 2} ${linea} ${w - 3},${h - 2}`} fill="var(--blue-2)" opacity={0.15} />
-      <polyline points={linea} fill="none" stroke="var(--blue-2)" strokeWidth={1.6} />
-      <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={2.6} fill="var(--blue-2)" />
+      <polygon className="chispa-area" points={`3,${h - 2} ${linea} ${w - 3},${h - 2}`} fill="var(--blue-2)" opacity={0.15} />
+      <polyline className="chispa-linea" pathLength={1} points={linea} fill="none" stroke="var(--blue-2)" strokeWidth={1.6} />
+      <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={2.6} fill="var(--blue-2)" className="chispa-punto" />
     </svg>
   );
 }

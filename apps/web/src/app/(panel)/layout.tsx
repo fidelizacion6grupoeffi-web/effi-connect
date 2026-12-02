@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/sidebar";
 import { SinAcceso } from "@/components/sin-acceso";
 import { AgenteFlotante } from "@/components/agente-flotante";
 import { tieneModulo } from "@/lib/modulos";
+import { NeoFondo } from "@/components/neo";
 
 export default async function PanelLayout({ children }: LayoutProps<"/">) {
   const supabase = await createClient();
@@ -34,8 +35,12 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
     : [{ data: null }, { count: 0 }];
   const opciones = esOwner ? (lista ?? []).map((x) => x.nombre as string) : null;
 
+  // Panel solo de fidelización: estilo "neo" (vidrio, neón y movimiento).
+  const neo = usuario.fide === "solo";
+
   return (
-    <div className="lg:flex">
+    <div className={`lg:flex ${neo ? "neo" : ""}`}>
+      {neo && <NeoFondo />}
       <Suspense>
         <Sidebar acceso={usuario} email={usuario.email} sociedad={sociedad} ultimoSync={haceCuanto(ultimo as string | null)}
           sociedades={opciones} vista={(yo?.sociedad_vista as string | null) ?? null} porAceptar={porAceptar ?? 0}
