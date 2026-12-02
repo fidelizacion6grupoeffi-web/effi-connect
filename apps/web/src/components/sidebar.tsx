@@ -114,7 +114,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
         </span>
         <div className="flex items-center gap-1.5">
           <CambiarTema />
-          <Salir email={email} />
+          {email !== "acceso-libre@effi-connect.invalid" && <Salir email={email} />}
         </div>
       </div>
     </>

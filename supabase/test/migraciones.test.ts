@@ -695,7 +695,7 @@ describe('migraciones de Supabase', () => {
       const r = await db.query<{ sin: number }>(`
         select count(*)::int sin from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'public' and c.relkind = 'r' and not has_table_privilege('authenticated', c.oid, 'select')
-          and c.relname <> 'effi_webhook_pendientes'`); // esa tabla es solo del servidor, a propósito
+          and c.relname not in ('effi_webhook_pendientes', 'app_ajustes')`); // esas tablas son solo del servidor, a propósito
       expect(r.rows[0]!.sin).toBe(0);
     });
     it('las vistas materializadas internas siguen cerradas para la API', async () => {
@@ -742,6 +742,42 @@ describe('migraciones de Supabase', () => {
       const r = await db.query<{ n: number }>(`select count(*)::int n from public.effi_webhook_pendientes where cuenta = 'CFG_GT_CO'`);
       expect(r.rows[0]!.n).toBe(300);
       await db.exec(`delete from public.effi_webhook_pendientes`);
+    });
+  });
+
+  describe('entrada libre (panel sin login)', () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    const libre = '00000000-0000-0000-0000-0000000000aa';
+    const estado = async () => (await db.query<{ v: boolean }>(`select public.app_entrada_libre() v`)).rows[0]!.v;
+
+    it('viene encendida y cualquiera puede consultarla, pero nadie lee ni cambia el ajuste directamente', async () => {
+      expect(await como(null, estado)).toBe(true);
+      const r = await db.query<{ a: boolean }>(`select has_function_privilege('anon', 'public.app_entrada_libre()', 'execute') a`);
+      expect(r.rows[0]!.a).toBe(true);
+      await expect(como(otro, () => db.query(`select * from public.app_ajustes`))).rejects.toThrow(/permission denied/);
+      await expect(como(otro, () => db.query(`select public.app_config_entrada_libre(false)`))).rejects.toThrow(/Solo el dueño/);
+      await expect(como(otro, () => db.query(`select public.app_entrada_libre_usuario('${otro}')`))).rejects.toThrow(/permission denied/);
+    });
+
+    it('el servidor deja como dueño solo al usuario compartido', async () => {
+      await db.exec(`insert into auth.users (id, email) values ('${libre}', 'acceso-libre@effi-connect.invalid')`);
+      const r = await db.query<{ a: boolean; b: boolean }>(`
+        select public.app_entrada_libre_usuario('${libre}') a, public.app_entrada_libre_usuario('${otro}') b`);
+      expect(r.rows[0]).toEqual({ a: true, b: false });
+      const u = await db.query<{ rol: string }>(`select rol from public.app_usuarios where user_id in ('${libre}', '${otro}') order by email`);
+      expect(u.rows[0]!.rol).toBe('owner');
+      expect(u.rows.filter((x) => x.rol === 'owner')).toHaveLength(1);
+    });
+
+    it('al apagarla el usuario compartido pierde el acceso y el servidor ya no lo promueve', async () => {
+      await como(dueno, () => db.query(`select public.app_config_entrada_libre(false)`));
+      expect(await como(null, estado)).toBe(false);
+      const u = await db.query<{ rol: string; activo: boolean }>(`select rol, activo from public.app_usuarios where user_id = '${libre}'`);
+      expect(u.rows[0]).toEqual({ rol: 'rechazado', activo: false });
+      expect((await db.query<{ a: boolean }>(`select public.app_entrada_libre_usuario('${libre}') a`)).rows[0]!.a).toBe(false);
+      await como(dueno, () => db.query(`select public.app_config_entrada_libre(true)`));
+      expect(await estado()).toBe(true);
     });
   });
 });

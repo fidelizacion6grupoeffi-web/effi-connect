@@ -29,7 +29,7 @@ const CAMPO = "w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm o
 const BOTON = "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-text disabled:opacity-50";
 const bandera = (slug: string) => infoCuenta(slug)?.bandera ?? "🏳️";
 
-export function Configuracion({ datos, supabaseUrl }: { datos: DatosConfig; supabaseUrl: string }) {
+export function Configuracion({ datos, supabaseUrl, entradaLibre = false }: { datos: DatosConfig; supabaseUrl: string; entradaLibre?: boolean }) {
   const router = useRouter();
   const [agregando, setAgregando] = useState(datos.cuentas.length === 0);
   const refrescar = () => router.refresh();
@@ -85,7 +85,68 @@ export function Configuracion({ datos, supabaseUrl }: { datos: DatosConfig; supa
           !agregando && <p className="text-sm text-muted">Todavía no hay cuentas conectadas.</p>
         )}
       </section>
+
+      <AccesoPanel libre={entradaLibre} onCambio={refrescar} />
     </div>
+  );
+}
+
+// Acceso al panel: abierto (sin login, cualquiera con la dirección entra) o protegido con correo y clave.
+function AccesoPanel({ libre, onCambio }: { libre: boolean; onCambio: () => void }) {
+  const [confirmar, setConfirmar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function cambiar(activa: boolean) {
+    setOcupado(true); setError(null);
+    const supabase = createClient();
+    const { error } = await supabase.rpc("app_config_entrada_libre", { p_activa: activa });
+    if (error) { setOcupado(false); setError(error.message); return; }
+    if (!activa) {
+      // Se apagó la entrada libre: se cierra esta sesión compartida y se crea la cuenta del dueño con correo y clave.
+      await supabase.auth.signOut();
+      window.location.replace("/registro");
+      return;
+    }
+    setOcupado(false); setConfirmar(false);
+    onCambio();
+  }
+
+  return (
+    <section className="card p-4 sm:p-5">
+      <h2 className="font-display text-lg font-semibold">Acceso al panel</h2>
+      {libre ? (
+        <div className="mt-2 space-y-3 text-sm">
+          <p><b>Abierto, sin login.</b> Quien abre la dirección del panel entra de inmediato, sin correo ni clave.</p>
+          <p className="rounded-lg border border-amber/40 bg-amber/[0.06] px-3 py-2 text-xs">
+            Cualquier persona que conozca la dirección puede ver las guías, los clientes y el dinero, y cambiar esta configuración. No compartas la dirección con quien no deba verlo.
+          </p>
+          {confirmar ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span>Al protegerlo se cierra esta sesión y creas tu cuenta de dueño con correo y clave. ¿Continuar?</span>
+              <button disabled={ocupado} onClick={() => cambiar(false)} className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50">Sí, proteger</button>
+              <button onClick={() => setConfirmar(false)} className={BOTON}>No</button>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmar(true)} className={BOTON}><KeyRound size={14} /> Proteger con correo y clave</button>
+          )}
+        </div>
+      ) : (
+        <div className="mt-2 space-y-3 text-sm">
+          <p><b>Protegido con correo y clave.</b> Solo entran las personas que tú apruebas en “Usuarios y permisos”.</p>
+          {confirmar ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span>Sin login, cualquiera que tenga la dirección verá todos los datos y podrá cambiar la configuración. ¿Quitar el login?</span>
+              <button disabled={ocupado} onClick={() => cambiar(true)} className="rounded-full border border-red/50 px-3 py-1.5 font-semibold text-red disabled:opacity-50">Sí, quitar el login</button>
+              <button onClick={() => setConfirmar(false)} className={BOTON}>No</button>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmar(true)} className={BOTON}>Quitar el login</button>
+          )}
+        </div>
+      )}
+      {error && <p className="mt-2 text-sm text-red">{error}</p>}
+    </section>
   );
 }
 

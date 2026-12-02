@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { CambiarTema } from "@/components/tema";
 import { Logo } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
@@ -10,13 +11,17 @@ export const dynamic = "force-dynamic";
 // la página se lo dice con claridad para que no espere una aprobación que nadie puede darle.
 export default async function RegistroPage() {
   let primero = false;
+  let libre = false;
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("app_hay_dueno");
-    primero = !error && data === false;
+    const [dueno, entrada] = await Promise.all([supabase.rpc("app_hay_dueno"), supabase.rpc("app_entrada_libre")]);
+    primero = !dueno.error && dueno.data === false;
+    libre = !entrada.error && entrada.data === true;
   } catch {
     primero = false;
   }
+  // Con la entrada libre encendida nadie se registra: el panel abre solo.
+  if (libre) redirect("/login");
   return (
     <main className="min-h-dvh flex items-center justify-center px-4 py-12">
       <CambiarTema className="fixed right-4 top-4" />

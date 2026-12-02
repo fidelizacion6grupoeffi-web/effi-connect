@@ -10,6 +10,7 @@ export default async function ConfiguracionPage() {
   if (u.rol !== "owner") redirect(primeraRuta(u));
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("app_config_lista");
+  const { data: libre } = await supabase.rpc("app_entrada_libre");
   return (
     <>
       <div className="pt-8 mb-6">
@@ -19,7 +20,7 @@ export default async function ConfiguracionPage() {
         </p>
       </div>
       {error && <p className="text-sm text-red mb-4">{error.message}</p>}
-      {data && <Configuracion datos={data as DatosConfig} supabaseUrl={process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""} />}
+      {data && <Configuracion datos={data as DatosConfig} supabaseUrl={process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""} entradaLibre={libre === true} />}
     </>
   );
 }
