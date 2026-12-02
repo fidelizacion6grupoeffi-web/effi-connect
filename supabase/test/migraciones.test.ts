@@ -809,4 +809,12 @@ describe('migraciones de Supabase', () => {
       expect(anon.rows[0]!.a).toBe(false);
     });
   });
+  // Supabase carga "safeupdate" para la API: un UPDATE o DELETE sin WHERE falla en producción aunque aquí pase.
+  it('ninguna función de public actualiza o borra sin WHERE', async () => {
+    const r = await db.query<{ proname: string; prosrc: string }>(`
+      select proname, prosrc from pg_proc where pronamespace = 'public'::regnamespace and prokind = 'f'`);
+    const malas = r.rows.filter((f) => f.prosrc.replace(/--[^\n]*/g, '').split(';')
+      .some((q) => /^\s*(update|delete\s+from)\s/i.test(q) && !/\bwhere\b/i.test(q))).map((f) => f.proname);
+    expect(malas).toEqual([]);
+  });
 });
