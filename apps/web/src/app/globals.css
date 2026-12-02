@@ -301,10 +301,10 @@ body {
 
 /* Fondo: tres auroras que derivan, una cuadrícula tenue y una luz que sigue al cursor. */
 .neo-fondo { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.neo-fondo i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.5; will-change: transform; }
-.neo-fondo i:nth-child(1) { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: #4f46e5; animation: neo-deriva-a 26s ease-in-out infinite alternate; }
-.neo-fondo i:nth-child(2) { width: 38vw; height: 38vw; right: -8vw; top: 12vh; background: #c026d3; opacity: 0.38; animation: neo-deriva-b 32s ease-in-out infinite alternate; }
-.neo-fondo i:nth-child(3) { width: 42vw; height: 42vw; left: 28vw; bottom: -22vw; background: #06b6d4; opacity: 0.32; animation: neo-deriva-c 38s ease-in-out infinite alternate; }
+.neo-fondo > i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.5; will-change: transform; }
+.neo-fondo > i:nth-child(1) { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: #4f46e5; animation: neo-deriva-a 26s ease-in-out infinite alternate; }
+.neo-fondo > i:nth-child(2) { width: 38vw; height: 38vw; right: -8vw; top: 12vh; background: #c026d3; opacity: 0.38; animation: neo-deriva-b 32s ease-in-out infinite alternate; }
+.neo-fondo > i:nth-child(3) { width: 42vw; height: 42vw; left: 28vw; bottom: -22vw; background: #06b6d4; opacity: 0.32; animation: neo-deriva-c 38s ease-in-out infinite alternate; }
 .neo-fondo::before {
   content: ""; position: absolute; inset: 0;
   background-image: linear-gradient(rgb(160 180 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(160 180 255 / 0.05) 1px, transparent 1px);
@@ -389,3 +389,13 @@ html[data-quieto] .neo-fondo::after { display: none; }
   .neo .chispa-linea { stroke-dashoffset: 0; }
   .neo-fondo::after { display: none; }
 }
+
+/* Magic UI (MIT): estrellas fugaces y borde con brillo. Solo se ven dentro del estilo neo. */
+.solo-neo { display: none; }
+.neo .solo-neo { display: block; }
+.mu-shine { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; will-change: background-position; animation: mu-shine var(--duration) infinite linear; }
+@keyframes mu-shine { 0% { background-position: 0% 0%; } 50% { background-position: 100% 100%; } to { background-position: 0% 0%; } }
+.mu-meteor { pointer-events: none; position: absolute; width: 2px; height: 2px; border-radius: 999px; background: #c7d2fe; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 0 8px #a5b4fc; transform: rotate(var(--angle)); animation: mu-meteor 5s linear infinite; }
+.mu-meteor i { pointer-events: none; position: absolute; top: 50%; z-index: -1; height: 1px; width: 70px; transform: translateY(-50%); background: linear-gradient(to right, #c7d2fe, transparent); filter: none; opacity: 1; border-radius: 0; animation: none; }
+@keyframes mu-meteor { 0% { transform: rotate(var(--angle)) translateX(0); opacity: 1; } 70% { opacity: 1; } 100% { transform: rotate(var(--angle)) translateX(-500px); opacity: 0; } }
+html[data-quieto] .neo .solo-neo { display: none; }

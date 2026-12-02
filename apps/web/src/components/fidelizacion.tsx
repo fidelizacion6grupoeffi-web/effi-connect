@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 import readXlsxFile from "read-excel-file/browser";
 import { createClient } from "@/lib/supabase/client";
 import { Contador } from "./neo";
+import { ShineBorder } from "./magicui";
 import {
   MESES, NIVELES, REGLAS_BASE, claveCumple, evaluar, fmt, leerExcel, mesesAtrasados, nomMes, nomMesLargo, pct, siguienteMes, tendencia, tramosDe, waLink,
   type Cliente, type Clientes, type Cumple, type Cumples, type DatosFide, type Evaluacion, type Felicitados, type Hoja, type Reglas, type Tendencia, type Tono,
@@ -182,9 +183,10 @@ function Resumen() {
     return { x, dias: Math.round((d - base) / 864e5) };
   }).filter((y) => y.dias <= 14).sort((a, b) => a.dias - b.dias).slice(0, 8);
   const tile = (href: string, n: number, t: string, color: "red" | "green" | "amber" | "blue-2") => (
-    <Link href={href} className="card tile-fide block border-l-4 p-4" style={{ borderLeftColor: `var(--${color})`, "--brillo": `var(--${color})` } as CSSProperties}>
+    <Link href={href} className="card tile-fide relative block border-l-4 p-4" style={{ borderLeftColor: `var(--${color})`, "--brillo": `var(--${color})` } as CSSProperties}>
       <b className="num block font-display text-3xl font-extrabold"><Contador n={n} /></b>
       <span className="text-xs text-muted">{t}</span>
+      <ShineBorder className="solo-neo" borderWidth={1.5} duration={10} shineColor={[`var(--${color})`, "#a855f7", "#2ee6ff"]} />
     </Link>
   );
   const colsVol: Col<Fila>[] = [{ t: "Cliente", v: (f) => <Nombre c={f.c} /> }, { t: "Último mes", n: true, v: (f) => fmt(f.te.ult) }, { t: "Cambio", n: true, v: (f) => <Cambio v={f.te.base} /> }];

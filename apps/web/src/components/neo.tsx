@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, ZapOff } from "lucide-react";
+import { Meteors, Particles } from "./magicui";
 
 // Piezas del estilo "neo" (panel en modo solo fidelización). Los estilos están al final de globals.css.
 
@@ -10,6 +11,14 @@ const quieto = () => document.documentElement.dataset.quieto === "1" || matchMed
 // Fondo con auroras y una luz suave que sigue al cursor (se mueve con variables CSS, sin volver a pintar React).
 export function NeoFondo() {
   const ref = useRef<HTMLDivElement>(null);
+  // Partículas y estrellas fugaces (Magic UI): solo con las animaciones encendidas.
+  const [vivo, setVivo] = useState(false);
+  useEffect(() => {
+    const leer = () => setVivo(!quieto());
+    leer();
+    window.addEventListener("movimiento", leer);
+    return () => window.removeEventListener("movimiento", leer);
+  }, []);
   useEffect(() => {
     let cuadro = 0;
     const mover = (e: PointerEvent) => {
@@ -23,7 +32,13 @@ export function NeoFondo() {
     window.addEventListener("pointermove", mover, { passive: true });
     return () => { window.removeEventListener("pointermove", mover); cancelAnimationFrame(cuadro); };
   }, []);
-  return <div ref={ref} className="neo-fondo" aria-hidden><i /><i /><i /></div>;
+  return (
+    <div ref={ref} className="neo-fondo" aria-hidden>
+      <i /><i /><i />
+      {vivo && <Particles className="absolute inset-0" quantity={90} staticity={40} color="#9fd8ff" />}
+      {vivo && <Meteors number={9} minDuration={5} maxDuration={14} maxDelay={9} />}
+    </div>
+  );
 }
 
 // Enciende o apaga las animaciones y el vidrio (para computadores lentos). Queda guardado en este navegador.
@@ -35,6 +50,7 @@ export function CambiarMovimiento() {
     if (nuevo) document.documentElement.dataset.quieto = "1"; else delete document.documentElement.dataset.quieto;
     try { localStorage.setItem("movimiento", nuevo ? "no" : "si"); } catch {}
     setApagado(nuevo);
+    window.dispatchEvent(new Event("movimiento"));
   }
   const texto = apagado ? "Encender las animaciones" : "Apagar las animaciones";
   return (
