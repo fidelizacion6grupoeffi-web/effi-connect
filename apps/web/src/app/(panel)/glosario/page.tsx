@@ -1,8 +1,10 @@
 import glosario from "@/lib/glosario.json";
 import { GlosarioLista } from "./lista";
+import { fueraDeSoloFidelizacion } from "@/lib/supabase/server";
 
 // Definiciones de los términos del tablero (lib/glosario.json).
-export default function GlosarioPage() {
+export default async function GlosarioPage() {
+  await fueraDeSoloFidelizacion();
   return (
     <div className="pt-8">
       <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">📖 Glosario</h1>

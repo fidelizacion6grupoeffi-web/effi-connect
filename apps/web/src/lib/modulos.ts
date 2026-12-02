@@ -10,6 +10,7 @@ export const MODULOS = [
   { id: "dinero", nombre: "Dinero", detalle: "Wallet y PyG, Wallet en vivo y guías sin liquidar", rutas: ["/dinero", "/wallet-en-vivo", "/sin-liquidar"] },
   { id: "automatizacion", nombre: "Agente", detalle: "Órdenes de venta y novedades del agente", rutas: ["/agente"] },
   { id: "proveeduria", nombre: "Proveeduría", detalle: "Tablero de la proveeduría: ventas a las tiendas, inventario, compras y cartera", rutas: ["/proveeduria"] },
+  { id: "fidelizacion", nombre: "Fidelización", detalle: "Bonificaciones, cumpleaños y volumen de envíos de los clientes fidelizados", rutas: ["/fidelizacion"] },
 ] as const;
 export type ModuloId = (typeof MODULOS)[number]["id"];
 
@@ -20,16 +21,18 @@ export const ROLES: Record<"socio" | "empleado" | "proveedor", { nombre: string;
   proveedor: { nombre: "Proveeduría", detalle: "Entra a las cuentas de proveeduría que le asignes, con los módulos que marques" },
 };
 
-export type Acceso = { rol: Rol; activo: boolean; modulos: string[] };
+// Fidelización viene oculta; el dueño la muestra junto a los demás módulos o deja el panel solo con ella (Configuración).
+export type ModoFide = "oculto" | "junto" | "solo";
+export type Acceso = { rol: Rol; activo: boolean; modulos: string[]; fide?: ModoFide };
 
 export const tieneModulo = (u: Acceso, m: ModuloId) =>
-  u.activo && (u.rol === "owner" || u.rol === "socio" || ((u.rol === "empleado" || u.rol === "proveedor") && u.modulos.includes(m)));
+  u.activo && (m === "fidelizacion" ? (u.fide ?? "oculto") !== "oculto" : u.fide !== "solo") && (u.rol === "owner" || u.rol === "socio" || ((u.rol === "empleado" || u.rol === "proveedor") && u.modulos.includes(m)));
 
 // Dueño y socios: pantallas que no se le dan a empleados ni proveedores (p. ej. 📢 Publicidad).
-export const esSocio = (u: Acceso) => u.activo && (u.rol === "owner" || u.rol === "socio");
+export const esSocio = (u: Acceso) => u.activo && u.fide !== "solo" && (u.rol === "owner" || u.rol === "socio");
 
 // Primera pantalla a la que el usuario sí puede entrar (para mandarlo ahí si abre una que no tiene).
 export function primeraRuta(u: Acceso) {
   const m = MODULOS.find((x) => tieneModulo(u, x.id));
-  return m ? m.rutas[0] : "/glosario";
+  return m ? m.rutas[0] : u.fide === "solo" ? "/fidelizacion" : "/glosario";
 }

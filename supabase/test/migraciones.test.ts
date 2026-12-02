@@ -780,4 +780,33 @@ describe('migraciones de Supabase', () => {
       expect(await estado()).toBe(true);
     });
   });
+  describe('fidelización', () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    const modo = async () => (await db.query<{ v: string }>(`select public.app_fidelizacion_modo() v`)).rows[0]!.v;
+
+    it('viene oculta y solo el dueño cambia qué módulos se ven', async () => {
+      expect(await como(otro, modo)).toBe('oculto');
+      await expect(como(otro, () => db.query(`select public.app_config_fidelizacion('solo')`))).rejects.toThrow(/Solo el dueño/);
+      await expect(como(dueno, () => db.query(`select public.app_config_fidelizacion('todo')`))).rejects.toThrow(/no válida/);
+      await como(dueno, () => db.query(`select public.app_config_fidelizacion('solo')`));
+      expect(await como(otro, modo)).toBe('solo');
+      await como(dueno, () => db.query(`select public.app_config_fidelizacion('oculto')`));
+    });
+
+    it('los datos los lee y los guarda quien tiene el módulo; los demás no ven nada', async () => {
+      const guardar = (v: string) => db.query(`insert into public.fide_datos (clave, valor) values ('reglas', $1::jsonb)
+        on conflict (clave) do update set valor = excluded.valor returning clave`, [v]);
+      await como(dueno, () => guardar('{"ventana":6}'));
+      await como(dueno, () => guardar('{"ventana":3}'));
+      const ver = () => db.query<{ valor: { ventana: number } }>(`select valor from public.fide_datos`);
+      expect((await como(dueno, ver)).rows[0]!.valor.ventana).toBe(3);
+      await db.exec(`update public.app_usuarios set rol = 'empleado', activo = true where user_id = '${otro}'`);
+      expect((await como(otro, ver)).rows).toHaveLength(0);
+      await expect(como(otro, () => guardar('{"ventana":1}'))).rejects.toThrow(/row-level security/);
+      await expect(como(dueno, () => db.query(`insert into public.fide_datos (clave, valor) values ('otra', '{}')`))).rejects.toThrow(/check/);
+      const anon = await db.query<{ a: boolean }>(`select has_table_privilege('anon', 'public.fide_datos', 'select') a`);
+      expect(anon.rows[0]!.a).toBe(false);
+    });
+  });
 });

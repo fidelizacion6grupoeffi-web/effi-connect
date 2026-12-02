@@ -9,7 +9,7 @@ import { Cargador } from "@/components/cargador";
 // 📤 Cargar archivos: Meta Ads (CSV por BM) mientras no hay API.
 export default async function CargasPage() {
   const u = await getUsuario();
-  if (u?.rol !== "owner") redirect("/");
+  if (u?.rol !== "owner" || u.fide === "solo") redirect("/");
   const supabase = await createClient();
   const [{ data: cargas }, { data: estado }] = await Promise.all([
     supabase.from("app_cargas").select("id,tipo,cuenta,archivo,filas,resumen,creado_en").order("id", { ascending: false }).limit(30),

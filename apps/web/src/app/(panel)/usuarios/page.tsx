@@ -7,7 +7,7 @@ import { AdminUsuarios, type DatosAdmin } from "@/components/admin-usuarios";
 export default async function UsuariosPage() {
   const u = await getUsuario();
   if (!u) redirect("/login");
-  if (u.rol !== "owner") redirect(primeraRuta(u));
+  if (u.rol !== "owner" || u.fide === "solo") redirect(primeraRuta(u));
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("app_admin_lista");
   return (

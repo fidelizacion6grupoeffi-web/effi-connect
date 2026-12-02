@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Menu, X } from "lucide-react";
-import { MENU_EN_VIVO, MENU_PRINCIPAL, MENU_PRONTO, type ItemMenu } from "@/lib/menu";
+import { MENU_EN_VIVO, MENU_FIDELIZACION, MENU_PRINCIPAL, MENU_PRONTO, type ItemMenu } from "@/lib/menu";
 import { esSocio, tieneModulo, type Acceso } from "@/lib/modulos";
 import { Logo } from "./ui";
 import { Salir } from "./salir";
@@ -18,6 +18,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
   soloProveeduria?: boolean; // solo ve empresas de proveeduría: no le salen los módulos de tiendas que no necesita
 }) {
   const esOwner = acceso.rol === "owner";
+  const soloFide = acceso.fide === "solo"; // el panel muestra solo fidelización (y Configuración al dueño)
   const path = usePathname();
   const sp = useSearchParams();
   const router = useRouter();
@@ -36,11 +37,12 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
 
   const item = (it: ItemMenu) => {
     if (it.soloOwner && !esOwner) return null;
+    if (soloFide && !it.modulo && it.href !== "/configuracion") return null;
     if (it.soloSocios && !esSocio(acceso)) return null;
     if (it.soloProveeduria && !conProveeduria) return null;
     if (it.noProveeduria && soloProveeduria && !esOwner) return null;
     if (it.modulo && !tieneModulo(acceso, it.modulo)) return null;
-    const activo = it.href === "/" ? path === "/" : path.startsWith(it.href);
+    const activo = it.href === "/" || it.exacto ? path === it.href : path.startsWith(it.href);
     return (
       <Link
         key={it.href}
@@ -64,7 +66,9 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
         <Logo />
         <div className="min-w-0 flex-1">
           <div className="font-display font-semibold tracking-tight leading-tight">Effi Connect</div>
-          {sociedades ? (
+          {soloFide ? (
+            <div className="text-[11px] text-muted truncate">Fidelización</div>
+          ) : sociedades ? (
             <select value={vista ?? ""} onChange={(e) => verSociedad(e.target.value)} disabled={cambiando}
               aria-label="Qué sociedad ver"
               className="mt-0.5 -ml-1 max-w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[11px] text-muted hover:border-line hover:text-text focus:border-line">
@@ -84,6 +88,12 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
         </Link>}
       </div>
       <nav className="flex-1 overflow-y-auto px-2 space-y-5">
+        {tieneModulo(acceso, "fidelizacion") && (
+          <div>
+            {!soloFide && <div className="px-3 pb-1.5 text-[11px] uppercase tracking-wider text-muted/70">Fidelización</div>}
+            <div className="space-y-0.5">{MENU_FIDELIZACION.map(item)}</div>
+          </div>
+        )}
         <div className="space-y-0.5">{MENU_PRINCIPAL.filter((it) => !it.soloOwner).map(item)}</div>
         {MENU_EN_VIVO.some((it) => !it.modulo || tieneModulo(acceso, it.modulo)) && (
           <div>
@@ -97,7 +107,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           <div className="rounded-xl border border-amber/25 bg-amber/[0.04] py-1.5">
             <div className="px-3 pb-1.5 pt-0.5 text-[11px] uppercase tracking-wider text-amber/90">👑 Solo para ti</div>
             {/* Alguien se registró y espera que el dueño le diga qué puede ver. */}
-            {porAceptar > 0 && (
+            {porAceptar > 0 && !soloFide && (
               <Link href="/usuarios" className="mx-2 mb-1.5 flex items-center gap-2 rounded-lg border border-amber/40 bg-amber/15 px-2.5 py-2 text-xs font-semibold text-amber hover:bg-amber/25">
                 <span className="pulso size-1.5 rounded-full bg-amber shadow-[0_0_8px_var(--amber)]" />
                 {porAceptar === 1 ? "1 registro por aceptar" : `${porAceptar} registros por aceptar`}
@@ -108,10 +118,12 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
         )}
       </nav>
       <div className="border-t border-line p-3 flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-xs text-muted" title="Última sincronización con Effi">
-          <span className="pulso size-1.5 rounded-full bg-green shadow-[0_0_8px_var(--green)]" />
-          Effi {ultimoSync}
-        </span>
+        {soloFide ? <span /> : (
+          <span className="flex items-center gap-1.5 text-xs text-muted" title="Última sincronización con Effi">
+            <span className="pulso size-1.5 rounded-full bg-green shadow-[0_0_8px_var(--green)]" />
+            Effi {ultimoSync}
+          </span>
+        )}
         <div className="flex items-center gap-1.5">
           <CambiarTema />
           {email !== "acceso-libre@effi-connect.invalid" && <Salir email={email} />}

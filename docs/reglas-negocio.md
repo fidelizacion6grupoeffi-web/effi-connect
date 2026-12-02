@@ -68,3 +68,12 @@ Países sin datos reales (Costa Rica, Honduras, cualquiera nuevo) usan los umbra
 - **Rankings:** clientes por guías, venta y efectividad; productos por unidades y venta; % de devolución por cliente y por producto.
 - **Fulfillment:** quién lo paga se decide por la dirección del remitente, no por el nombre del proveedor.
 - Una organización puede ser tienda y proveeduría a la vez: el tablero muestra cada rol por separado y un consolidado.
+
+## 7. Fidelización (`apps/web/src/lib/fidelizacion.ts`)
+Módulo para quien hace fidelización de clientes; viene oculto y se activa en Configuración → Módulos del panel. Los datos los carga el usuario (Excel de fidelizados o a mano); no vienen de la API.
+
+- **Bonificación que corresponde:** promedio mensual de guías de los últimos N meses cargados (6 por defecto) contra los mínimos del país para 10 %, 15 %, 20 % y 25 %. Nunca por debajo de la mínima de fidelizados (15 %).
+- **Estados:** correcta · cerca de subir (promedio ≥ 90 % del siguiente mínimo) · subir · bajar · vitalicio (tiene más de lo que corresponde y no baja) · nuevo (primeros 90 días, no se toca) · sin pedidos · sin datos · falta registrar la asignada · país sin tabla.
+- **Mínimos por defecto (guías/mes):** Colombia 100 / 300 / 1 500 / 4 500 · Guatemala 0 / 600 / 1 800 / 4 200 · República Dominicana y Ecuador 120 / 600 / 1 200 / 1 800 · Costa Rica 90 / 600 / 1 800 / 3 000. Se editan en "Reglas y datos".
+- **Tendencia de envíos:** con 6 meses o más, promedio de los últimos 3 contra los 3 anteriores; si no, último mes contra el anterior. Crece o cae a partir de ±15 %.
+- **Cumpleaños:** por mes y día; "felicitado" se marca por año.

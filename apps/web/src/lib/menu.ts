@@ -14,6 +14,7 @@ export type ItemMenu = {
   soloProveeduria?: boolean; // solo si el usuario ve alguna empresa de proveeduría
   noProveeduria?: boolean; // oculto para socios y trabajadores que solo ven proveeduría (el dueño lo ve igual)
   modulo?: ModuloId;
+  exacto?: boolean; // se marca activo solo en esa dirección exacta (no en las que cuelgan de ella)
 };
 
 // Orden del menú: lo del día a día arriba (Datos, Disp. en Oficina, Novedades, Agente), luego lo en vivo y al final lo
@@ -45,4 +46,14 @@ export const MENU_PRONTO: ItemMenu[] = [
   { href: "/pagos-publicidad", label: "Pagos de publicidad", emoji: "💳", estado: "pronto", modulo: "dinero" },
   { href: "/utilidad", label: "Utilidad", emoji: "📈", estado: "pronto", modulo: "resumen" },
   { href: "/glosario", label: "Glosario", emoji: "📖", estado: "vivo" },
+];
+
+// Fidelización: control de los clientes asignados a un fidelizador. Oculto hasta que el dueño lo activa en Configuración.
+export const MENU_FIDELIZACION: ItemMenu[] = [
+  { href: "/fidelizacion", label: "Resumen", emoji: "🎯", estado: "vivo", modulo: "fidelizacion", exacto: true },
+  { href: "/fidelizacion/bonificacion", label: "Bonificación", emoji: "🎁", estado: "vivo", modulo: "fidelizacion" },
+  { href: "/fidelizacion/cumpleanos", label: "Cumpleaños", emoji: "🎂", estado: "vivo", modulo: "fidelizacion" },
+  { href: "/fidelizacion/volumen", label: "Volumen de envíos", emoji: "📈", estado: "vivo", modulo: "fidelizacion" },
+  { href: "/fidelizacion/clientes", label: "Clientes y guías", emoji: "👥", estado: "vivo", modulo: "fidelizacion" },
+  { href: "/fidelizacion/reglas", label: "Reglas y datos", emoji: "📐", estado: "vivo", modulo: "fidelizacion" },
 ];

@@ -6,6 +6,7 @@ import { Check, Copy, KeyRound, Pause, Pencil, Play, Plus, Radio } from "lucide-
 import { createClient } from "@/lib/supabase/client";
 import { entero, haceCuanto } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
+import type { ModoFide } from "@/lib/modulos";
 import {
   ACCIONES_EFFI, DIAS_VIGENCIA_KEY, EVENTO_RE, NEGOCIOS, PAISES_CONFIG, RECURSOS_EFFI, armarSlug, eventosDe, nombreEvento, refrescaPanel,
   type TipoCuenta,
@@ -29,7 +30,7 @@ const CAMPO = "w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm o
 const BOTON = "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-muted hover:text-text disabled:opacity-50";
 const bandera = (slug: string) => infoCuenta(slug)?.bandera ?? "🏳️";
 
-export function Configuracion({ datos, supabaseUrl, entradaLibre = false }: { datos: DatosConfig; supabaseUrl: string; entradaLibre?: boolean }) {
+export function Configuracion({ datos, supabaseUrl, entradaLibre = false, fide = "oculto" }: { datos: DatosConfig; supabaseUrl: string; entradaLibre?: boolean; fide?: ModoFide }) {
   const router = useRouter();
   const [agregando, setAgregando] = useState(datos.cuentas.length === 0);
   const refrescar = () => router.refresh();
@@ -86,8 +87,44 @@ export function Configuracion({ datos, supabaseUrl, entradaLibre = false }: { da
         )}
       </section>
 
+      <ModulosPanel modo={fide} />
       <AccesoPanel libre={entradaLibre} onCambio={refrescar} />
     </div>
+  );
+}
+
+// Qué pantallas muestra el panel: las de la tienda, las de fidelización o ambas.
+const MODOS: { id: ModoFide; nombre: string; detalle: string }[] = [
+  { id: "oculto", nombre: "Tienda", detalle: "Datos, novedades, dinero y lo demás. Fidelización no aparece." },
+  { id: "junto", nombre: "Tienda y fidelización", detalle: "Todas las pantallas, con las de fidelización arriba." },
+  { id: "solo", nombre: "Solo fidelización", detalle: "Solo bonificación, cumpleaños, volumen y clientes. Lo demás se oculta." },
+];
+function ModulosPanel({ modo }: { modo: ModoFide }) {
+  const [ocupado, setOcupado] = useState<ModoFide | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function elegir(m: ModoFide) {
+    if (m === modo) return;
+    setOcupado(m); setError(null);
+    const { error } = await createClient().rpc("app_config_fidelizacion", { p_modo: m });
+    if (error) { setOcupado(null); setError(error.message); return; }
+    // Cambia el menú entero: se recarga la página completa.
+    window.location.assign(m === "oculto" ? "/configuracion" : "/fidelizacion");
+  }
+  return (
+    <section className="card p-4 sm:p-5">
+      <h2 className="font-display text-lg font-semibold">Módulos del panel</h2>
+      <p className="text-xs text-muted mt-0.5">Qué pantallas se ven en el menú. Ocultar un módulo no borra sus datos.</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {MODOS.map((m) => (
+          <button key={m.id} disabled={ocupado !== null} aria-pressed={modo === m.id} onClick={() => elegir(m.id)}
+            className={`rounded-xl border p-3 text-left text-sm disabled:opacity-60 ${modo === m.id ? "border-blue bg-blue/[0.06]" : "border-line hover:border-blue/60"}`}>
+            <span className="flex items-center gap-1.5 font-semibold">{modo === m.id && <Check size={14} />}{m.nombre}</span>
+            <span className="mt-1 block text-xs text-muted">{m.detalle}</span>
+          </button>
+        ))}
+      </div>
+      {error && <p className="mt-2 text-sm text-red">{error}</p>}
+    </section>
   );
 }
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { esSocio, primeraRuta, tieneModulo, type Acceso, type ModuloId, type Rol } from "@/lib/modulos";
+import { esSocio, primeraRuta, tieneModulo, type Acceso, type ModoFide, type ModuloId, type Rol } from "@/lib/modulos";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -29,15 +29,17 @@ export const getUsuario = cache(async (): Promise<Usuario | null> => {
   const { data } = await supabase.auth.getClaims();
   const sub = data?.claims?.sub;
   if (!sub) return null;
-  const [{ data: u }, { data: permisos }] = await Promise.all([
+  const [{ data: u }, { data: permisos }, { data: fide }] = await Promise.all([
     supabase.from("app_usuarios").select("rol,email,nombre,activo").eq("user_id", sub).maybeSingle(),
     supabase.from("app_permisos").select("cuenta,modulos").eq("user_id", sub),
+    supabase.rpc("app_fidelizacion_modo"),
   ]);
   return {
     id: sub, email: u?.email ?? String(data.claims.email ?? ""), nombre: u?.nombre ?? null,
     rol: (u?.rol ?? "pendiente") as Rol, activo: u?.activo ?? false,
     modulos: [...new Set((permisos ?? []).flatMap((p) => p.modulos as string[]))],
     cuentas: (permisos ?? []).map((p) => p.cuenta as string),
+    fide: fide === "junto" || fide === "solo" ? (fide as ModoFide) : "oculto",
   };
 });
 
@@ -55,4 +57,10 @@ export async function exigirSocio() {
   if (!u) redirect("/login");
   if (!esSocio(u)) redirect(primeraRuta(u));
   return u;
+}
+
+// Con el panel en "solo fidelización" las demás pantallas no existen: quien las abra va a fidelización.
+export async function fueraDeSoloFidelizacion() {
+  const u = await getUsuario();
+  if (u?.fide === "solo") redirect("/fidelizacion");
 }

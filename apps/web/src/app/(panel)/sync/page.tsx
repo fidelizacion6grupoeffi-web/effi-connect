@@ -14,7 +14,7 @@ const NOMBRE: Record<string, string> = {
 
 export default async function SyncPage() {
   const u = await getUsuario();
-  if (u?.rol !== "owner") redirect("/");
+  if (u?.rol !== "owner" || u.fide === "solo") redirect("/");
   const supabase = await createClient();
   const [{ data: estado }, { data: jobs }, { data: runs }, { count: webhooks }] = await Promise.all([
     supabase.from("effi_sync_state").select("cuenta,recurso,cursor_utc,ultimo_ok,ultimo_error,filas_ultima").order("cuenta").order("recurso"),
