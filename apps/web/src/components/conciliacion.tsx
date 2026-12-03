@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { POR_COBRAR, conciliar, dinero, enGrupo, tipoVenta, type Fila, type Ingreso, type Venta } from "@/lib/conciliacion";
+import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
 
 // 🏦 Conciliación por medio de pago. Todo sale de Effi en vivo (función `conciliacion`): ventas con su guía, con qué
 // medio se pagaron y qué comprobante de ingreso las abona. En "Contra entrega / por cobrar" se crean los comprobantes.
@@ -40,8 +40,13 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
   // Fechas del navegador de quien mira: últimos 30 días.
   useEffect(() => { const h = new Date(); setHasta(iso(h)); setDesde(iso(new Date(h.getTime() - 30 * 864e5))); }, []);
 
-  const { filas, grupos } = useMemo(() => conciliar(datos?.ventas ?? [], datos?.ingresos ?? []), [datos]);
-  const lista = filas.filter((f) => enGrupo(f, grupo));
+  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
+  const [orden, setOrden] = useState<Orden>("fecha");
+  // Todo lo consultado → lo que pasa los filtros → totales por medio de pago → el medio elegido ("" = todos).
+  const filas = useMemo(() => conciliar(datos?.ventas ?? [], datos?.ingresos ?? []).filas, [datos]);
+  const filtradas = useMemo(() => filtrar(filas, filtros), [filas, filtros]);
+  const grupos = useMemo(() => agrupar(filtradas), [filtradas]);
+  const lista = useMemo(() => ordenar(grupo ? filtradas.filter((f) => enGrupo(f, grupo)) : filtradas, orden), [filtradas, grupo, orden]);
   const divisa = filas[0]?.divisa ?? "COP";
 
   async function consultar() {
@@ -55,6 +60,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
     if (!r.ok) { setError(r.mensaje ?? "No se pudo consultar Effi."); return; }
     if (c?.ok) setCat(c);
     setDatos(r);
+    setFiltros(SIN_FILTROS);
     const nuevo = conciliar(r.ventas, r.ingresos);
     setMarcadas(new Set(nuevo.filas.filter((f) => f.sugerida).map((f) => f.clave)));
     setGrupo(nuevo.grupos.some((g) => g.clave === POR_COBRAR) ? POR_COBRAR : nuevo.grupos[0]?.clave ?? POR_COBRAR);
@@ -83,7 +89,18 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
       {datos && !filas.length && <p className="card p-4 text-sm text-muted">No hay ventas en ese periodo.</p>}
       {datos && filas.length > 0 && (
         <>
+          <FiltrosVentas filas={filas} filtros={filtros} onCambio={setFiltros} orden={orden} onOrden={setOrden} n={filtradas.length} divisa={divisa}
+            copiar={() => lista.map((f) => [f.fecha, `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
+          {!filtradas.length && <p className="card mb-4 p-4 text-sm text-muted">Ninguna venta cumple esos filtros.</p>}
           <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {filtradas.length > 0 && (
+              <button onClick={() => setGrupo("")} aria-pressed={grupo === ""} className={`card p-4 text-left ${grupo === "" ? "border-blue ring-1 ring-blue" : ""}`}>
+                <span className="text-xs text-muted">Todos los medios de pago</span>
+                <b className="num mt-1 block font-display text-2xl font-extrabold">{dinero(filtradas.reduce((a, f) => a + f.total, 0), divisa)}</b>
+                <span className="mt-1 block text-xs text-muted">{filtradas.length} {filtradas.length === 1 ? "venta" : "ventas"} · {filtradas.filter((f) => f.tiene_guia).length} con guía</span>
+                <span className="block text-xs text-muted">{filtradas.filter((f) => f.comprobantes.length).length} con comprobante de ingreso</span>
+              </button>
+            )}
             {grupos.map((g) => (
               <button key={g.clave} onClick={() => setGrupo(g.clave)} aria-pressed={grupo === g.clave}
                 className={`card p-4 text-left ${grupo === g.clave ? "border-blue ring-1 ring-blue" : ""} ${g.clave === POR_COBRAR ? "border-l-4 border-l-amber" : ""}`}>
@@ -105,7 +122,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
                   {grupo === POR_COBRAR && <th><input type="checkbox" aria-label="Marcar todas" checked={lista.length > 0 && lista.every((f) => marcadas.has(f.clave))}
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(lista.map((f) => f.clave)) : new Set())} /></th>}
                   <th>Fecha</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th className="!text-right">Total</th>
-                  <th className="!text-right">{grupo === POR_COBRAR ? "Por cobrar" : "Por este medio"}</th><th>Comprobante de ingreso</th>
+                  <th className="!text-right">{grupo === POR_COBRAR ? "Por cobrar" : grupo ? "Por este medio" : "Medio de pago"}</th><th>Comprobante de ingreso</th>
                 </tr></thead>
                 <tbody>
                   {lista.map((f) => <FilaVenta key={f.clave} f={f} grupo={grupo} res={resultados[f.clave]} marcada={marcadas.has(f.clave)}
@@ -120,6 +137,100 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
   );
 }
 
+function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, copiar }: {
+  filas: Fila[]; filtros: Filtros; onCambio: (f: Filtros) => void; orden: Orden; onOrden: (o: Orden) => void; n: number; divisa: string; copiar: () => string;
+}) {
+  const [abierto, setAbierto] = useState(true);
+  const [copiado, setCopiado] = useState(false);
+  const activos = filtrosActivos(filtros);
+  const poner = <K extends keyof Filtros>(k: K, v: Filtros[K]) => onCambio({ ...filtros, [k]: v });
+  const estados = useMemo(() => [...opciones(filas, (f) => f.estado_guia), ...(filas.some((f) => !f.estado_guia) ? [SIN_ESTADO] : [])], [filas]);
+  const listas = useMemo(() => ({
+    forma: opciones(filas, (f) => f.forma), sucursal: opciones(filas, (f) => f.sucursal_nombre), ciudad: opciones(filas, (f) => f.ciudad), vendedor: opciones(filas, (f) => f.vendedor),
+  }), [filas]);
+  const campo = "grid gap-1 text-xs text-muted";
+  const lista = (t: string, k: "forma" | "sucursal" | "ciudad" | "vendedor") => listas[k].length > 1 && (
+    <label className={campo}>{t}
+      <select value={filtros[k]} onChange={(e) => poner(k, e.target.value)} className={CAMPO}>
+        <option value="">Todas</option>
+        {listas[k].map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <section className="card mb-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <button onClick={() => setAbierto(!abierto)} aria-expanded={abierto} className="font-display text-base font-semibold">
+          Filtros{activos ? ` · ${activos} ${activos === 1 ? "activo" : "activos"}` : ""} <span className="text-xs font-normal text-muted">{abierto ? "ocultar" : "mostrar"}</span>
+        </button>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span>{n} de {filas.length} ventas</span>
+          <label className="flex items-center gap-1.5">Ordenar por
+            <select value={orden} onChange={(e) => onOrden(e.target.value as Orden)} className={CAMPO}>
+              <option value="fecha">Fecha</option><option value="total">Total</option><option value="pdte">Saldo por cobrar</option><option value="cliente">Cliente</option><option value="estado">Estado de la guía</option>
+            </select>
+          </label>
+          <button className={BOTON} onClick={() => navigator.clipboard.writeText(copiar()).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000); }, () => {})}>{copiado ? "Copiada" : "Copiar la lista"}</button>
+          {activos > 0 && <button className={BOTON} onClick={() => onCambio(SIN_FILTROS)}>Limpiar filtros</button>}
+        </div>
+      </header>
+      {abierto && (
+        <div className="space-y-3 border-t border-line p-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+            <label className={`${campo} sm:col-span-2`}>Buscar
+              <input type="search" value={filtros.q} onChange={(e) => poner("q", e.target.value)} placeholder="Cliente, número de venta, guía o comprobante" className={CAMPO} />
+            </label>
+            <label className={campo}>Tipo de venta
+              <select value={filtros.tipo} onChange={(e) => poner("tipo", e.target.value as Filtros["tipo"])} className={CAMPO}>
+                <option value="">Todas</option><option value="4">Remisiones</option><option value="1">Facturas</option>
+              </select>
+            </label>
+            <label className={campo}>Guía
+              <select value={filtros.guia} onChange={(e) => poner("guia", e.target.value as Filtros["guia"])} className={CAMPO}>
+                <option value="">Con y sin guía</option><option value="con">Con guía</option><option value="sin">Sin guía</option>
+              </select>
+            </label>
+            <label className={campo}>Comprobante de ingreso
+              <select value={filtros.comprobante} onChange={(e) => poner("comprobante", e.target.value as Filtros["comprobante"])} className={CAMPO}>
+                <option value="">Todos</option><option value="con">Con comprobante</option><option value="sin">Sin comprobante</option><option value="individual">Comprobante individual</option><option value="agrupado">Comprobante agrupado</option>
+              </select>
+            </label>
+            <label className={campo}>Saldo
+              <select value={filtros.saldo} onChange={(e) => poner("saldo", e.target.value as Filtros["saldo"])} className={CAMPO}>
+                <option value="">Todos</option><option value="con">Con saldo por cobrar</option><option value="sin">Pagadas (sin saldo)</option>
+              </select>
+            </label>
+            {lista("Forma de pago", "forma")}
+            {lista("Sucursal", "sucursal")}
+            {lista("Ciudad del cliente", "ciudad")}
+            {lista("Vendedor", "vendedor")}
+            <label className={campo}>Fecha desde<input type="date" value={filtros.desde} onChange={(e) => poner("desde", e.target.value)} className={CAMPO} /></label>
+            <label className={campo}>Fecha hasta<input type="date" value={filtros.hasta} onChange={(e) => poner("hasta", e.target.value)} className={CAMPO} /></label>
+            <label className={campo}>Total desde ({divisa})<input type="number" min={0} value={filtros.min} onChange={(e) => poner("min", e.target.value)} className={CAMPO} /></label>
+            <label className={campo}>Total hasta ({divisa})<input type="number" min={0} value={filtros.max} onChange={(e) => poner("max", e.target.value)} className={CAMPO} /></label>
+          </div>
+          {estados.length > 0 && (
+            <div>
+              <div className="mb-1.5 text-xs text-muted">Estado de la guía (puedes marcar varios)</div>
+              <div className="flex flex-wrap gap-1.5">
+                {estados.map((e) => {
+                  const on = filtros.estados.includes(e);
+                  return (
+                    <button key={e} aria-pressed={on} onClick={() => poner("estados", on ? filtros.estados.filter((x) => x !== e) : [...filtros.estados, e])}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium ${on ? "border-blue bg-blue text-white" : "border-line bg-panel text-muted hover:text-text"}`}>
+                      {e} · {filas.filter((f) => (f.estado_guia ?? SIN_ESTADO) === e).length}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Cabecera() {
   return (
     <div className="pt-8 mb-5">
@@ -130,7 +241,7 @@ function Cabecera() {
 }
 
 function FilaVenta({ f, grupo, res, marcada, onMarcar }: { f: Fila; grupo: string; res?: Resultado; marcada: boolean; onMarcar: (si: boolean) => void }) {
-  const parte = enGrupo(f, grupo)!;
+  const parte = grupo ? enGrupo(f, grupo) : undefined;
   return (
     <tr>
       {grupo === POR_COBRAR && <td><input type="checkbox" aria-label={`Marcar ${tipoVenta(f.t)} ${f.numero}`} checked={marcada} disabled={res?.ok} onChange={(e) => onMarcar(e.target.checked)} /></td>}
@@ -140,7 +251,7 @@ function FilaVenta({ f, grupo, res, marcada, onMarcar }: { f: Fila; grupo: strin
       <td>{f.guia ?? <span className="text-muted">{f.tiene_guia ? "sin número" : "sin guía"}</span>}</td>
       <td className="text-xs text-muted">{f.estado_guia ?? "—"}</td>
       <td className="text-right">{dinero(f.total, f.divisa)}</td>
-      <td className="text-right font-semibold">{dinero(parte.valor, f.divisa)}</td>
+      <td className="text-right font-semibold">{parte ? dinero(parte.valor, f.divisa) : <span className="text-xs font-normal text-muted">{f.partes.map((p) => p.nombre).join(" + ")}</span>}</td>
       <td className="text-xs">
         {res ? <span className={res.ok ? "font-semibold text-green" : "font-semibold text-red"}>{res.mensaje}{res.comprobante ? ` (${res.comprobante})` : ""}</span>
           : f.comprobantes.length ? f.comprobantes.map((c) => (

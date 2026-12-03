@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POR_COBRAR, SIN_MEDIO, conciliar, enGrupo, type Ingreso, type Venta } from '../src/lib/conciliacion';
+import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
 
 const venta = (id: string, extra: Partial<Venta> = {}): Venta => ({
   t: 4, sucursal: '1', id, numero: id, fecha: '2026-11-10', cliente: 'Cliente de ejemplo', total: 100, pdte: 0, divisa: 'COP',
@@ -53,5 +53,50 @@ describe('conciliación por medio de pago', () => {
     expect(grupos.find((g) => g.clave === SIN_MEDIO)).toMatchObject({ ventas: 1, valor: 100 });
     // Sin facturas a la vista (la API key no las deja ver), la remisión facturada sí se muestra.
     expect(conciliar([venta('1', { facturada: true })], []).filas).toHaveLength(1);
+  });
+});
+
+describe('filtros de la conciliación', () => {
+  const { filas } = conciliar([
+    venta('1', { cliente: 'María Peña', total: 50, pdte: 50, ciudad: 'Cali', sucursal_nombre: 'Principal', fecha: '2026-11-01' }),
+    venta('2', { cliente: 'Carlos Ruiz', total: 300, estado_guia: 'En tránsito', pdte: 300, ciudad: 'Bogotá', fecha: '2026-11-20' }),
+    venta('3', { cliente: 'Ana Gil', total: 120, tiene_guia: false, guia: null, estado_guia: null, forma: 'Crédito 30 días' }),
+    venta('4', { t: 1, cliente: 'Luis Mora', total: 900 }),
+  ], [
+    ingreso('I-7', ['3'], [{ id: '1', nombre: 'Efectivo', valor: 120 }], 120),
+    { ...ingreso('I-8', ['4', '99'], [{ id: '5', nombre: 'Transferencia bancaria', valor: 1800 }], 900), abonos: [{ t: 1, sucursal: '1', id: '4', valor: 900 }, { t: 4, sucursal: '1', id: '99', valor: 900 }] },
+  ]);
+  const ids = (x: Partial<typeof SIN_FILTROS>) => filtrar(filas, { ...SIN_FILTROS, ...x }).map((f) => f.id).sort();
+
+  it('sin filtros devuelve todo y cada filtro acota por su campo', () => {
+    expect(ids({})).toEqual(['1', '2', '3', '4']);
+    expect(ids({ q: 'maria' })).toEqual(['1']);
+    expect(ids({ q: 'i-8' })).toEqual(['4']);
+    expect(ids({ q: 'G2' })).toEqual(['2']);
+    expect(ids({ tipo: '1' })).toEqual(['4']);
+    expect(ids({ guia: 'sin' })).toEqual(['3']);
+    expect(ids({ estados: ['En tránsito', SIN_ESTADO] })).toEqual(['2', '3']);
+    expect(ids({ comprobante: 'sin' })).toEqual(['1', '2']);
+    expect(ids({ comprobante: 'individual' })).toEqual(['3']);
+    expect(ids({ comprobante: 'agrupado' })).toEqual(['4']);
+    expect(ids({ saldo: 'con' })).toEqual(['1', '2']);
+    expect(ids({ forma: 'Crédito 30 días' })).toEqual(['3']);
+    expect(ids({ ciudad: 'Cali' })).toEqual(['1']);
+    expect(ids({ sucursal: 'Principal' })).toEqual(['1']);
+    expect(ids({ desde: '2026-11-05', hasta: '2026-11-15' })).toEqual(['3', '4']);
+    expect(ids({ min: '100', max: '300' })).toEqual(['2', '3']);
+  });
+  it('los filtros se combinan, se cuentan y los totales por medio se recalculan', () => {
+    expect(ids({ saldo: 'con', min: '100' })).toEqual(['2']);
+    expect(filtrosActivos({ ...SIN_FILTROS, q: 'a', estados: ['Entregada'], min: '1' })).toBe(3);
+    expect(filtrosActivos(SIN_FILTROS)).toBe(0);
+    const g = agrupar(filtrar(filas, { ...SIN_FILTROS, saldo: 'con' }));
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ clave: POR_COBRAR, ventas: 2, valor: 350 });
+  });
+  it('arma las listas de opciones y ordena', () => {
+    expect(opciones(filas, (f) => f.ciudad)).toEqual(['Bogotá', 'Cali']);
+    expect(ordenar(filas, 'total').map((f) => f.id)).toEqual(['4', '2', '3', '1']);
+    expect(ordenar(filas, 'cliente')[0]!.cliente).toBe('Ana Gil');
   });
 });

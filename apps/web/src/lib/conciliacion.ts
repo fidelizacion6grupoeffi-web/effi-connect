@@ -4,6 +4,7 @@
 export type Medio = { id: string; nombre: string; valor: number };
 export type Venta = {
   t: number; sucursal: string; id: string; numero: string; fecha: string; cliente: string; total: number; pdte: number; divisa: string;
+  sucursal_nombre?: string; ciudad?: string; vendedor?: string;
   facturada: boolean; guia: string | null; tiene_guia: boolean; estado_guia: string | null; forma: string; medios: Medio[];
 };
 export type Ingreso = { sucursal: string; id: string; numero: string; fecha: string; total: number; medios: Medio[]; abonos: { t: number; sucursal: string; id: string; valor: number }[] };
@@ -52,6 +53,11 @@ export function conciliar(ventas: Venta[], ingresos: Ingreso[]): { filas: Fila[]
     return { ...v, clave, comprobantes, partes: [...partes.values()], sugerida: v.pdte > 0.005 && v.tiene_guia && entregada(v.estado_guia) };
   }).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero, "es", { numeric: true }));
 
+  return { filas, grupos: agrupar(filas) };
+}
+
+/** Totales por medio de pago de las ventas que se le pasen (todas, o las que quedan tras filtrar). */
+export function agrupar(filas: Fila[]): Grupo[] {
   const grupos = new Map<string, Grupo>();
   for (const f of filas) for (const p of f.partes) {
     const g = grupos.get(p.grupo) ?? { clave: p.grupo, nombre: p.nombre, ventas: 0, valor: 0, conGuia: 0, sinGuia: 0, conComprobante: 0, sinComprobante: 0 };
@@ -63,7 +69,61 @@ export function conciliar(ventas: Venta[], ingresos: Ingreso[]): { filas: Fila[]
   }
   // Primero lo que falta por cobrar; después los medios de pago por valor.
   const orden = (g: Grupo) => (g.clave === POR_COBRAR ? 0 : g.clave === SIN_MEDIO ? 2 : 1);
-  return { filas, grupos: [...grupos.values()].sort((a, b) => orden(a) - orden(b) || b.valor - a.valor) };
+  return [...grupos.values()].sort((a, b) => orden(a) - orden(b) || b.valor - a.valor);
+}
+
+/* ---------- filtros ---------- */
+export type Filtros = {
+  q: string; // cliente, número de venta, guía o número de comprobante
+  tipo: "" | "1" | "4"; // factura · remisión
+  guia: "" | "con" | "sin";
+  estados: string[]; // estados de la guía (vacío = todos)
+  comprobante: "" | "con" | "sin" | "individual" | "agrupado";
+  saldo: "" | "con" | "sin";
+  forma: string; sucursal: string; ciudad: string; vendedor: string;
+  desde: string; hasta: string; // fecha de la venta, dentro de lo consultado
+  min: string; max: string; // total de la venta
+};
+export const SIN_FILTROS: Filtros = { q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", forma: "", sucursal: "", ciudad: "", vendedor: "", desde: "", hasta: "", min: "", max: "" };
+export const SIN_ESTADO = "Sin guía";
+const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export function filtrar(filas: Fila[], x: Filtros): Fila[] {
+  const q = plano(x.q.trim()), min = x.min === "" ? null : Number(x.min), max = x.max === "" ? null : Number(x.max);
+  return filas.filter((f) => {
+    if (q && !plano(`${f.cliente} ${tipoVenta(f.t)} ${f.numero} ${f.guia ?? ""} ${f.comprobantes.map((c) => c.numero).join(" ")}`).includes(q)) return false;
+    if (x.tipo && String(f.t) !== x.tipo) return false;
+    if (x.guia && (x.guia === "con") !== f.tiene_guia) return false;
+    if (x.estados.length && !x.estados.includes(f.estado_guia ?? SIN_ESTADO)) return false;
+    if (x.comprobante === "con" && !f.comprobantes.length) return false;
+    if (x.comprobante === "sin" && f.comprobantes.length) return false;
+    if (x.comprobante === "individual" && !f.comprobantes.some((c) => c.individual)) return false;
+    if (x.comprobante === "agrupado" && !f.comprobantes.some((c) => !c.individual)) return false;
+    if (x.saldo && (x.saldo === "con") !== f.pdte > 0.005) return false;
+    if (x.forma && f.forma !== x.forma) return false;
+    if (x.sucursal && (f.sucursal_nombre ?? "") !== x.sucursal) return false;
+    if (x.ciudad && (f.ciudad ?? "") !== x.ciudad) return false;
+    if (x.vendedor && (f.vendedor ?? "") !== x.vendedor) return false;
+    if (x.desde && f.fecha < x.desde) return false;
+    if (x.hasta && f.fecha > x.hasta) return false;
+    if (min !== null && !Number.isNaN(min) && f.total < min) return false;
+    if (max !== null && !Number.isNaN(max) && f.total > max) return false;
+    return true;
+  });
+}
+export const filtrosActivos = (x: Filtros) => (Object.keys(SIN_FILTROS) as (keyof Filtros)[]).filter((k) => (Array.isArray(x[k]) ? (x[k] as string[]).length > 0 : x[k] !== "")).length;
+
+/** Valores distintos de un campo, para llenar las listas de los filtros. */
+export const opciones = (filas: Fila[], de: (f: Fila) => string | null | undefined) => [...new Set(filas.map((f) => de(f) ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+
+export type Orden = "fecha" | "total" | "pdte" | "cliente" | "estado";
+export function ordenar(filas: Fila[], por: Orden): Fila[] {
+  const c = [...filas];
+  if (por === "total") return c.sort((a, b) => b.total - a.total);
+  if (por === "pdte") return c.sort((a, b) => b.pdte - a.pdte);
+  if (por === "cliente") return c.sort((a, b) => a.cliente.localeCompare(b.cliente, "es"));
+  if (por === "estado") return c.sort((a, b) => (a.estado_guia ?? "~").localeCompare(b.estado_guia ?? "~", "es"));
+  return c; // ya vienen por fecha, la más reciente primero
 }
 
 export const enGrupo = (f: Fila, grupo: string) => f.partes.find((p) => p.grupo === grupo);

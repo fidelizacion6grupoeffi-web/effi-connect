@@ -97,6 +97,7 @@ function venta(t: number, r: Json) {
   return {
     t, sucursal: String(r.sucursal), id: String(r.id), numero: String(r.id_transaccion ?? r.id), fecha: String(r.fecha_trans ?? '').slice(0, 10),
     cliente: String(r.nombre_cliente ?? ''), total: num(r.total), pdte: num(r.pdte_cobro), divisa: String(r.divisa ?? ''),
+    sucursal_nombre: String(r.nombre_sucursal ?? ''), ciudad: String(r.nombre_ciudad ?? ''), vendedor: String(r.nombre_vendedor ?? ''),
     facturada: t === 4 && r.id_factura_v != null,
     guia: r.guia ? String(r.guia) : null, tiene_guia: r.id_guia_transporte != null, estado_guia: r.estado_efficommerce ? String(r.estado_efficommerce) : null,
     forma: (Array.isArray(r.lista_formas_pago) ? r.lista_formas_pago : []).map((f: Json) => String(f.tipo_forma_pago ?? ''))[0] ?? '',
