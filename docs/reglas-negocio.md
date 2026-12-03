@@ -86,3 +86,4 @@ Solo datos de Effi, consultados en vivo: remisiones y facturas de venta del peri
 - **Remisión facturada:** cuenta la factura, no la remisión (si la API key deja ver facturas).
 - **Comprobante individual o agrupado:** individual si el comprobante abona una sola venta.
 - **Comprobante automático:** uno por venta, por el saldo pendiente que Effi reporta en ese momento (la venta se vuelve a consultar antes de crear), con el medio de pago y la caja o cuenta que elige el usuario. `idempotency_key` = venta + saldo: repetir no duplica. Vienen marcadas las ventas con guía entregada. Queda bitácora en `conc_ingresos`.
+- **Liquidada en wallet:** la marca de liquidación de la guía (`liquidacion_efficommerce`) y su tipo: con recaudo, sin recaudo, devolución o indemnización. Solo aplica a guías de transportadoras Effi. También se sugiere el comprobante de las liquidadas con recaudo.

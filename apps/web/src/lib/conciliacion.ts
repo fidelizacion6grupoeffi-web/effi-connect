@@ -5,6 +5,7 @@ export type Medio = { id: string; nombre: string; valor: number };
 export type Venta = {
   t: number; sucursal: string; id: string; numero: string; fecha: string; cliente: string; total: number; pdte: number; divisa: string;
   sucursal_nombre?: string; ciudad?: string; vendedor?: string;
+  liquidada?: boolean | null; liquidacion?: string; recaudo?: number; // guía liquidada en la wallet de Effi (null = no aplica o no se sabe)
   facturada: boolean; guia: string | null; tiene_guia: boolean; estado_guia: string | null; forma: string; medios: Medio[];
 };
 export type Ingreso = { sucursal: string; id: string; numero: string; fecha: string; total: number; medios: Medio[]; abonos: { t: number; sucursal: string; id: string; valor: number }[] };
@@ -50,7 +51,7 @@ export function conciliar(ventas: Venta[], ingresos: Ingreso[]): { filas: Fila[]
     }
     if (v.pdte > 0.005) sumar(POR_COBRAR, "Contra entrega / por cobrar", v.pdte);
     if (!partes.size) sumar(SIN_MEDIO, "Sin medio de pago visible", v.total);
-    return { ...v, clave, comprobantes, partes: [...partes.values()], sugerida: v.pdte > 0.005 && v.tiene_guia && entregada(v.estado_guia) };
+    return { ...v, clave, comprobantes, partes: [...partes.values()], sugerida: v.pdte > 0.005 && v.tiene_guia && (entregada(v.estado_guia) || (v.liquidada === true && v.liquidacion === "con recaudo")) };
   }).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero, "es", { numeric: true }));
 
   return { filas, grupos: agrupar(filas) };
@@ -80,12 +81,14 @@ export type Filtros = {
   estados: string[]; // estados de la guía (vacío = todos)
   comprobante: "" | "con" | "sin" | "individual" | "agrupado";
   saldo: "" | "con" | "sin";
+  wallet: "" | "si" | "no" | "na"; // liquidada en la wallet · sin liquidar · no pasa por la wallet
   forma: string; sucursal: string; ciudad: string; vendedor: string;
   desde: string; hasta: string; // fecha de la venta, dentro de lo consultado
   min: string; max: string; // total de la venta
 };
-export const SIN_FILTROS: Filtros = { q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", forma: "", sucursal: "", ciudad: "", vendedor: "", desde: "", hasta: "", min: "", max: "" };
-export const SIN_ESTADO = "Sin guía";
+export const SIN_FILTROS: Filtros = { q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", wallet: "", forma: "", sucursal: "", ciudad: "", vendedor: "", desde: "", hasta: "", min: "", max: "" };
+export const SIN_ESTADO = "Sin estado";
+export const textoWallet = (f: Pick<Venta, "liquidada" | "liquidacion">) => f.liquidada === true ? `Liquidada${f.liquidacion ? ` · ${f.liquidacion}` : ""}` : f.liquidada === false ? "Sin liquidar" : "—";
 const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function filtrar(filas: Fila[], x: Filtros): Fila[] {
@@ -100,6 +103,9 @@ export function filtrar(filas: Fila[], x: Filtros): Fila[] {
     if (x.comprobante === "individual" && !f.comprobantes.some((c) => c.individual)) return false;
     if (x.comprobante === "agrupado" && !f.comprobantes.some((c) => !c.individual)) return false;
     if (x.saldo && (x.saldo === "con") !== f.pdte > 0.005) return false;
+    if (x.wallet === "si" && f.liquidada !== true) return false;
+    if (x.wallet === "no" && f.liquidada !== false) return false;
+    if (x.wallet === "na" && f.liquidada != null) return false;
     if (x.forma && f.forma !== x.forma) return false;
     if (x.sucursal && (f.sucursal_nombre ?? "") !== x.sucursal) return false;
     if (x.ciudad && (f.ciudad ?? "") !== x.ciudad) return false;

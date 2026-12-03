@@ -100,9 +100,28 @@ function venta(t: number, r: Json) {
     sucursal_nombre: String(r.nombre_sucursal ?? ''), ciudad: String(r.nombre_ciudad ?? ''), vendedor: String(r.nombre_vendedor ?? ''),
     facturada: t === 4 && r.id_factura_v != null,
     guia: r.guia ? String(r.guia) : null, tiene_guia: r.id_guia_transporte != null, estado_guia: r.estado_efficommerce ? String(r.estado_efficommerce) : null,
+    // Liquidación de la guía en la wallet de Effi: se llena con la guía (ver `conGuia`). null = no se sabe o no aplica.
+    liquidada: null as boolean | null, liquidacion: '', recaudo: 0,
     forma: (Array.isArray(r.lista_formas_pago) ? r.lista_formas_pago : []).map((f: Json) => String(f.tipo_forma_pago ?? ''))[0] ?? '',
     medios: medios(r.lista_medios_pago),
   };
+}
+
+const marca = (x: unknown) => String(x) === '1' || x === true;
+
+/** Completa la venta con su guía: estado (el de Effi o, si no hay, el de la transportadora) y si ya se liquidó en la wallet. */
+function conGuia(v: ReturnType<typeof venta>, g: Json | undefined) {
+  if (!g) return v;
+  v.tiene_guia = true;
+  v.guia = v.guia ?? (g.guia ? String(g.guia) : null);
+  v.estado_guia = v.estado_guia ?? (g.estado_efficommerce ? String(g.estado_efficommerce) : g.estado ? String(g.estado) : null);
+  v.recaudo = marca(g.recaudo) ? num(g.valor_recaudo) : 0;
+  // Solo las guías de transportadoras Effi pasan por la wallet.
+  if (g.transportadora_efficommerce != null) {
+    v.liquidada = marca(g.liquidacion_efficommerce);
+    v.liquidacion = marca(g.recaudo_efficommerce) ? 'con recaudo' : marca(g.devolucion_efficommerce) ? 'devolución' : marca(g.indemnizacion_efficommerce) ? 'indemnización' : marca(g.sin_recaudo_efficommerce) ? 'sin recaudo' : '';
+  }
+  return v;
 }
 
 async function consultar(effi: Effi, desde: string, hasta: string) {
@@ -111,10 +130,14 @@ async function consultar(effi: Effi, desde: string, hasta: string) {
   const fac = await effi.todo('factura_v', rango);
   // Comprobantes de ingreso desde el inicio del periodo hasta hoy: un recaudo puede llegar semanas después de la venta.
   const ing = await effi.todo('ingreso', { desde, vigente: 1 });
+  // Guías desde el inicio del periodo: cada una dice de qué venta es (t_trans_ref + sucursal_ref + id_ref).
+  const gui = await effi.todo('guia_transporte', { desde, vigente: 1 });
+  const guias = new Map<string, Json>();
+  for (const g of gui.filas) if (g.id_ref != null) guias.set(`${g.t_trans_ref}-${g.sucursal_ref}-${g.id_ref}`, g);
   const ventas = [
     ...rem.filas.map((r) => venta(T_TRANS.remision_v, r)),
     ...fac.filas.map((r) => venta(T_TRANS.factura_v, r)),
-  ];
+  ].map((v) => conGuia(v, guias.get(`${v.t}-${v.sucursal}-${v.id}`)));
   const ingresos = ing.filas.map((i) => ({
     sucursal: String(i.sucursal), id: String(i.id), numero: String(i.id_transaccion ?? i.id), fecha: String(i.fecha_ingreso ?? i.fecha_trans ?? '').slice(0, 10),
     total: num(i.total), medios: medios(i.lista_medios_pago),
@@ -125,7 +148,8 @@ async function consultar(effi: Effi, desde: string, hasta: string) {
   if (rem.negado) avisos.push('La API key no tiene permiso para consultar remisiones de venta.');
   if (fac.negado) avisos.push('La API key no tiene permiso para consultar facturas de venta: solo se muestran remisiones.');
   if (ing.negado) avisos.push('La API key no tiene permiso para consultar comprobantes de ingreso: no se sabe cuáles ventas ya tienen comprobante.');
-  if (rem.truncado || fac.truncado || ing.truncado) avisos.push(`El periodo tiene más de ${MAX_PAGINAS * 100} registros de un tipo: se muestran los más recientes. Usa un rango de fechas más corto.`);
+  if (gui.negado) avisos.push('La API key no tiene permiso para consultar guías de transporte: no se sabe cuáles están liquidadas en la wallet.');
+  if (rem.truncado || fac.truncado || ing.truncado || gui.truncado) avisos.push(`El periodo tiene más de ${MAX_PAGINAS * 100} registros de un tipo: se muestran los más recientes. Usa un rango de fechas más corto.`);
   return { ok: true, ventas, ingresos, avisos };
 }
 

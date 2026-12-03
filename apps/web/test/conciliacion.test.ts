@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
+import { textoWallet, POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
 
 const venta = (id: string, extra: Partial<Venta> = {}): Venta => ({
   t: 4, sucursal: '1', id, numero: id, fecha: '2026-11-10', cliente: 'Cliente de ejemplo', total: 100, pdte: 0, divisa: 'COP',
@@ -58,8 +58,8 @@ describe('conciliación por medio de pago', () => {
 
 describe('filtros de la conciliación', () => {
   const { filas } = conciliar([
-    venta('1', { cliente: 'María Peña', total: 50, pdte: 50, ciudad: 'Cali', sucursal_nombre: 'Principal', fecha: '2026-11-01' }),
-    venta('2', { cliente: 'Carlos Ruiz', total: 300, estado_guia: 'En tránsito', pdte: 300, ciudad: 'Bogotá', fecha: '2026-11-20' }),
+    venta('1', { cliente: 'María Peña', total: 50, pdte: 50, ciudad: 'Cali', sucursal_nombre: 'Principal', fecha: '2026-11-01', liquidada: true, liquidacion: 'con recaudo' }),
+    venta('2', { cliente: 'Carlos Ruiz', total: 300, estado_guia: 'En tránsito', pdte: 300, ciudad: 'Bogotá', fecha: '2026-11-20', liquidada: false }),
     venta('3', { cliente: 'Ana Gil', total: 120, tiene_guia: false, guia: null, estado_guia: null, forma: 'Crédito 30 días' }),
     venta('4', { t: 1, cliente: 'Luis Mora', total: 900 }),
   ], [
@@ -80,6 +80,9 @@ describe('filtros de la conciliación', () => {
     expect(ids({ comprobante: 'individual' })).toEqual(['3']);
     expect(ids({ comprobante: 'agrupado' })).toEqual(['4']);
     expect(ids({ saldo: 'con' })).toEqual(['1', '2']);
+    expect(ids({ wallet: 'si' })).toEqual(['1']);
+    expect(ids({ wallet: 'no' })).toEqual(['2']);
+    expect(ids({ wallet: 'na' })).toEqual(['3', '4']);
     expect(ids({ forma: 'Crédito 30 días' })).toEqual(['3']);
     expect(ids({ ciudad: 'Cali' })).toEqual(['1']);
     expect(ids({ sucursal: 'Principal' })).toEqual(['1']);
@@ -93,6 +96,13 @@ describe('filtros de la conciliación', () => {
     const g = agrupar(filtrar(filas, { ...SIN_FILTROS, saldo: 'con' }));
     expect(g).toHaveLength(1);
     expect(g[0]).toMatchObject({ clave: POR_COBRAR, ventas: 2, valor: 350 });
+  });
+  it('dice si la guía ya se liquidó en la wallet y sugiere el comprobante de las liquidadas con recaudo', () => {
+    expect(textoWallet({ liquidada: true, liquidacion: 'con recaudo' })).toBe('Liquidada · con recaudo');
+    expect(textoWallet({ liquidada: false })).toBe('Sin liquidar');
+    expect(textoWallet({ liquidada: null })).toBe('—');
+    const r = conciliar([venta('1', { pdte: 100, estado_guia: 'En tránsito', liquidada: true, liquidacion: 'con recaudo' }), venta('2', { pdte: 100, estado_guia: 'En tránsito', liquidada: true, liquidacion: 'devolución' })], []);
+    expect(r.filas.filter((f) => f.sugerida).map((f) => f.id)).toEqual(['1']);
   });
   it('arma las listas de opciones y ordena', () => {
     expect(opciones(filas, (f) => f.ciudad)).toEqual(['Bogotá', 'Cali']);

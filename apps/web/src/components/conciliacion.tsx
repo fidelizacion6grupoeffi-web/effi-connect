@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
+import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
 
 // 🏦 Conciliación por medio de pago. Todo sale de Effi en vivo (función `conciliacion`): ventas con su guía, con qué
 // medio se pagaron y qué comprobante de ingreso las abona. En "Contra entrega / por cobrar" se crean los comprobantes.
@@ -90,7 +90,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
       {datos && filas.length > 0 && (
         <>
           <FiltrosVentas filas={filas} filtros={filtros} onCambio={setFiltros} orden={orden} onOrden={setOrden} n={filtradas.length} divisa={divisa}
-            copiar={() => lista.map((f) => [f.fecha, `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
+            copiar={() => lista.map((f) => [f.fecha, `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
           {!filtradas.length && <p className="card mb-4 p-4 text-sm text-muted">Ninguna venta cumple esos filtros.</p>}
           <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {filtradas.length > 0 && (
@@ -121,7 +121,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
                 <thead><tr>
                   {grupo === POR_COBRAR && <th><input type="checkbox" aria-label="Marcar todas" checked={lista.length > 0 && lista.every((f) => marcadas.has(f.clave))}
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(lista.map((f) => f.clave)) : new Set())} /></th>}
-                  <th>Fecha</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th className="!text-right">Total</th>
+                  <th>Fecha</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
                   <th className="!text-right">{grupo === POR_COBRAR ? "Por cobrar" : grupo ? "Por este medio" : "Medio de pago"}</th><th>Comprobante de ingreso</th>
                 </tr></thead>
                 <tbody>
@@ -200,6 +200,11 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
                 <option value="">Todos</option><option value="con">Con saldo por cobrar</option><option value="sin">Pagadas (sin saldo)</option>
               </select>
             </label>
+            <label className={campo}>Liquidación en wallet
+              <select value={filtros.wallet} onChange={(e) => poner("wallet", e.target.value as Filtros["wallet"])} className={CAMPO}>
+                <option value="">Todas</option><option value="si">Liquidada en wallet</option><option value="no">Sin liquidar</option><option value="na">No pasa por la wallet</option>
+              </select>
+            </label>
             {lista("Forma de pago", "forma")}
             {lista("Sucursal", "sucursal")}
             {lista("Ciudad del cliente", "ciudad")}
@@ -250,6 +255,7 @@ function FilaVenta({ f, grupo, res, marcada, onMarcar }: { f: Fila; grupo: strin
       <td>{f.cliente}</td>
       <td>{f.guia ?? <span className="text-muted">{f.tiene_guia ? "sin número" : "sin guía"}</span>}</td>
       <td className="text-xs text-muted">{f.estado_guia ?? "—"}</td>
+      <td className="text-xs"><span className={f.liquidada === true ? "font-semibold text-green" : f.liquidada === false ? "font-semibold text-amber" : "text-muted"}>{textoWallet(f)}</span></td>
       <td className="text-right">{dinero(f.total, f.divisa)}</td>
       <td className="text-right font-semibold">{parte ? dinero(parte.valor, f.divisa) : <span className="text-xs font-normal text-muted">{f.partes.map((p) => p.nombre).join(" + ")}</span>}</td>
       <td className="text-xs">
