@@ -110,3 +110,25 @@ describe('filtros de la conciliación', () => {
     expect(ordenar(filas, 'cliente')[0]!.cliente).toBe('Ana Gil');
   });
 });
+
+describe('conciliado y sin conciliar', () => {
+  const { filas } = conciliar([
+    venta('1', { medios: [{ id: '6', nombre: 'Pago electrónico', valor: 100 }] }), // pagada al vender
+    venta('2'),                                                                    // pagada con comprobante
+    venta('3', { pdte: 100 }),                                                     // contra entrega sin cobrar
+    venta('4', { pdte: 40 }),                                                      // abono parcial
+    venta('5'),                                                                    // sin saldo y sin pago a la vista
+  ], [
+    ingreso('I-1', ['2'], [{ id: '1', nombre: 'Efectivo', valor: 100 }]),
+    ingreso('I-2', ['4'], [{ id: '1', nombre: 'Efectivo', valor: 60 }], 60),
+  ]);
+  it('clasifica cada venta', () => {
+    expect(Object.fromEntries(filas.map((f) => [f.id, f.conc]))).toEqual({ 1: 'conciliada', 2: 'conciliada', 3: 'pendiente', 4: 'parcial', 5: 'pendiente' });
+  });
+  it('separa las dos listas y no cuenta como filtro del panel', () => {
+    const ids = (conc: 'si' | 'no') => filtrar(filas, { ...SIN_FILTROS, conc }).map((f) => f.id).sort();
+    expect(ids('si')).toEqual(['1', '2']);
+    expect(ids('no')).toEqual(['3', '4', '5']);
+    expect(filtrosActivos({ ...SIN_FILTROS, conc: 'no' })).toBe(0);
+  });
+});

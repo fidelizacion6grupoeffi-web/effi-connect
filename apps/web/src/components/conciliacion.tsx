@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
+import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, TEXTO_CONC, esConciliada, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
 
 // 🏦 Conciliación por medio de pago. Todo sale de Effi en vivo (función `conciliacion`): ventas con su guía, con qué
 // medio se pagaron y qué comprobante de ingreso las abona. En "Contra entrega / por cobrar" se crean los comprobantes.
@@ -60,7 +60,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
     if (!r.ok) { setError(r.mensaje ?? "No se pudo consultar Effi."); return; }
     if (c?.ok) setCat(c);
     setDatos(r);
-    setFiltros(SIN_FILTROS);
+    setFiltros((f) => ({ ...SIN_FILTROS, conc: f.conc }));
     const nuevo = conciliar(r.ventas, r.ingresos);
     setMarcadas(new Set(nuevo.filas.filter((f) => f.sugerida).map((f) => f.clave)));
     setGrupo(nuevo.grupos.some((g) => g.clave === POR_COBRAR) ? POR_COBRAR : nuevo.grupos[0]?.clave ?? POR_COBRAR);
@@ -89,8 +89,9 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
       {datos && !filas.length && <p className="card p-4 text-sm text-muted">No hay ventas en ese periodo.</p>}
       {datos && filas.length > 0 && (
         <>
+          <Pestanas filas={filas} valor={filtros.conc} divisa={divisa} onCambio={(conc) => setFiltros({ ...filtros, conc })} />
           <FiltrosVentas filas={filas} filtros={filtros} onCambio={setFiltros} orden={orden} onOrden={setOrden} n={filtradas.length} divisa={divisa}
-            copiar={() => lista.map((f) => [f.fecha, `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
+            copiar={() => lista.map((f) => [f.fecha, TEXTO_CONC[f.conc], `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
           {!filtradas.length && <p className="card mb-4 p-4 text-sm text-muted">Ninguna venta cumple esos filtros.</p>}
           <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {filtradas.length > 0 && (
@@ -121,7 +122,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
                 <thead><tr>
                   {grupo === POR_COBRAR && <th><input type="checkbox" aria-label="Marcar todas" checked={lista.length > 0 && lista.every((f) => marcadas.has(f.clave))}
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(lista.map((f) => f.clave)) : new Set())} /></th>}
-                  <th>Fecha</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
+                  <th>Fecha</th><th>Conciliación</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
                   <th className="!text-right">{grupo === POR_COBRAR ? "Por cobrar" : grupo ? "Por este medio" : "Medio de pago"}</th><th>Comprobante de ingreso</th>
                 </tr></thead>
                 <tbody>
@@ -134,6 +135,27 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
         </>
       )}
     </>
+  );
+}
+
+// Las dos listas de control: lo que falta por conciliar y lo que ya está conciliado.
+function Pestanas({ filas, valor, divisa, onCambio }: { filas: Fila[]; valor: Filtros["conc"]; divisa: string; onCambio: (v: Filtros["conc"]) => void }) {
+  const si = filas.filter(esConciliada), no = filas.filter((f) => !esConciliada(f));
+  const suma = (xs: Fila[]) => xs.reduce((a, f) => a + f.total, 0);
+  const parciales = no.filter((f) => f.conc === "parcial").length;
+  const boton = (id: Filtros["conc"], titulo: string, xs: Fila[], detalle: string, borde: string) => (
+    <button onClick={() => onCambio(id)} aria-pressed={valor === id} className={`card border-l-4 p-4 text-left ${borde} ${valor === id ? "ring-2 ring-blue" : ""}`}>
+      <span className="font-display text-base font-semibold">{titulo}</span>
+      <b className="num mt-1 block font-display text-2xl font-extrabold">{xs.length} {xs.length === 1 ? "venta" : "ventas"} · {dinero(suma(xs), divisa)}</b>
+      <span className="mt-1 block text-xs text-muted">{detalle}</span>
+    </button>
+  );
+  return (
+    <div className="mb-4 grid gap-3 lg:grid-cols-3">
+      {boton("no", "Sin conciliar", no, `Con saldo por cobrar o sin pago identificado${parciales ? ` · ${parciales} con abono parcial` : ""}. Por cobrar: ${dinero(no.reduce((a, f) => a + f.pdte, 0), divisa)}`, "border-l-red")}
+      {boton("si", "Conciliado", si, "Sin saldo y con el pago identificado: medio de pago en la venta o comprobante de ingreso", "border-l-green")}
+      {boton("", "Todo", filas, "Las dos listas juntas", "border-l-blue")}
+    </div>
   );
 }
 
@@ -171,7 +193,7 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
             </select>
           </label>
           <button className={BOTON} onClick={() => navigator.clipboard.writeText(copiar()).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000); }, () => {})}>{copiado ? "Copiada" : "Copiar la lista"}</button>
-          {activos > 0 && <button className={BOTON} onClick={() => onCambio(SIN_FILTROS)}>Limpiar filtros</button>}
+          {activos > 0 && <button className={BOTON} onClick={() => onCambio({ ...SIN_FILTROS, conc: filtros.conc })}>Limpiar filtros</button>}
         </div>
       </header>
       {abierto && (
@@ -251,6 +273,7 @@ function FilaVenta({ f, grupo, res, marcada, onMarcar }: { f: Fila; grupo: strin
     <tr>
       {grupo === POR_COBRAR && <td><input type="checkbox" aria-label={`Marcar ${tipoVenta(f.t)} ${f.numero}`} checked={marcada} disabled={res?.ok} onChange={(e) => onMarcar(e.target.checked)} /></td>}
       <td className="text-xs text-muted">{f.fecha}</td>
+      <td><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${f.conc === "conciliada" ? "bg-green/15 text-green" : f.conc === "parcial" ? "bg-amber/15 text-amber" : "bg-red/15 text-red"}`}>{TEXTO_CONC[f.conc]}</span></td>
       <td className="font-semibold">{tipoVenta(f.t)} {f.numero}</td>
       <td>{f.cliente}</td>
       <td>{f.guia ?? <span className="text-muted">{f.tiene_guia ? "sin número" : "sin guía"}</span>}</td>

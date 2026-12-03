@@ -12,7 +12,12 @@ export type Ingreso = { sucursal: string; id: string; numero: string; fecha: str
 
 export type Comprobante = { numero: string; fecha: string; valor: number; individual: boolean; ventas: number };
 export type Parte = { grupo: string; nombre: string; valor: number };
-export type Fila = Venta & { clave: string; comprobantes: Comprobante[]; partes: Parte[]; sugerida: boolean };
+// Conciliada: sin saldo y con el pago identificado (medio de pago en la venta o comprobante de ingreso).
+// Parcial: tiene abonos pero aún queda saldo. Sin conciliar: todo lo demás.
+export type EstadoConc = "conciliada" | "parcial" | "pendiente";
+export type Fila = Venta & { clave: string; comprobantes: Comprobante[]; partes: Parte[]; sugerida: boolean; conc: EstadoConc };
+export const TEXTO_CONC: Record<EstadoConc, string> = { conciliada: "Conciliada", parcial: "Parcial", pendiente: "Sin conciliar" };
+export const esConciliada = (f: Fila) => f.conc === "conciliada";
 export type Grupo = { clave: string; nombre: string; ventas: number; valor: number; conGuia: number; sinGuia: number; conComprobante: number; sinComprobante: number };
 
 export const POR_COBRAR = "por-cobrar"; // contra entrega o crédito: la venta tiene saldo y nadie ha registrado el pago
@@ -51,7 +56,9 @@ export function conciliar(ventas: Venta[], ingresos: Ingreso[]): { filas: Fila[]
     }
     if (v.pdte > 0.005) sumar(POR_COBRAR, "Contra entrega / por cobrar", v.pdte);
     if (!partes.size) sumar(SIN_MEDIO, "Sin medio de pago visible", v.total);
-    return { ...v, clave, comprobantes, partes: [...partes.values()], sugerida: v.pdte > 0.005 && v.tiene_guia && (entregada(v.estado_guia) || (v.liquidada === true && v.liquidacion === "con recaudo")) };
+    const pagado = [...partes.values()].some((p) => p.grupo !== POR_COBRAR && p.grupo !== SIN_MEDIO);
+    const conc: EstadoConc = v.pdte > 0.005 ? (pagado ? "parcial" : "pendiente") : pagado ? "conciliada" : "pendiente";
+    return { ...v, clave, comprobantes, partes: [...partes.values()], conc, sugerida: v.pdte > 0.005 && v.tiene_guia && (entregada(v.estado_guia) || (v.liquidada === true && v.liquidacion === "con recaudo")) };
   }).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero, "es", { numeric: true }));
 
   return { filas, grupos: agrupar(filas) };
@@ -75,6 +82,7 @@ export function agrupar(filas: Fila[]): Grupo[] {
 
 /* ---------- filtros ---------- */
 export type Filtros = {
+  conc: "" | "si" | "no"; // conciliado · sin conciliar (incluye lo parcial)
   q: string; // cliente, número de venta, guía o número de comprobante
   tipo: "" | "1" | "4"; // factura · remisión
   guia: "" | "con" | "sin";
@@ -86,7 +94,7 @@ export type Filtros = {
   desde: string; hasta: string; // fecha de la venta, dentro de lo consultado
   min: string; max: string; // total de la venta
 };
-export const SIN_FILTROS: Filtros = { q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", wallet: "", forma: "", sucursal: "", ciudad: "", vendedor: "", desde: "", hasta: "", min: "", max: "" };
+export const SIN_FILTROS: Filtros = { conc: "", q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", wallet: "", forma: "", sucursal: "", ciudad: "", vendedor: "", desde: "", hasta: "", min: "", max: "" };
 export const SIN_ESTADO = "Sin estado";
 export const textoWallet = (f: Pick<Venta, "liquidada" | "liquidacion">) => f.liquidada === true ? `Liquidada${f.liquidacion ? ` · ${f.liquidacion}` : ""}` : f.liquidada === false ? "Sin liquidar" : "—";
 const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -94,6 +102,7 @@ const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").
 export function filtrar(filas: Fila[], x: Filtros): Fila[] {
   const q = plano(x.q.trim()), min = x.min === "" ? null : Number(x.min), max = x.max === "" ? null : Number(x.max);
   return filas.filter((f) => {
+    if (x.conc && (x.conc === "si") !== esConciliada(f)) return false;
     if (q && !plano(`${f.cliente} ${tipoVenta(f.t)} ${f.numero} ${f.guia ?? ""} ${f.comprobantes.map((c) => c.numero).join(" ")}`).includes(q)) return false;
     if (x.tipo && String(f.t) !== x.tipo) return false;
     if (x.guia && (x.guia === "con") !== f.tiene_guia) return false;
@@ -117,7 +126,7 @@ export function filtrar(filas: Fila[], x: Filtros): Fila[] {
     return true;
   });
 }
-export const filtrosActivos = (x: Filtros) => (Object.keys(SIN_FILTROS) as (keyof Filtros)[]).filter((k) => (Array.isArray(x[k]) ? (x[k] as string[]).length > 0 : x[k] !== "")).length;
+export const filtrosActivos = (x: Filtros) => (Object.keys(SIN_FILTROS) as (keyof Filtros)[]).filter((k) => k !== "conc" && (Array.isArray(x[k]) ? (x[k] as string[]).length > 0 : x[k] !== "")).length;
 
 /** Valores distintos de un campo, para llenar las listas de los filtros. */
 export const opciones = (filas: Fila[], de: (f: Fila) => string | null | undefined) => [...new Set(filas.map((f) => de(f) ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
