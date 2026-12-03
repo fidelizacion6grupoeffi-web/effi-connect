@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textoWallet, POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
+import { conMarcas, textoWallet, POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
 
 const venta = (id: string, extra: Partial<Venta> = {}): Venta => ({
   t: 4, sucursal: '1', id, numero: id, fecha: '2026-11-10', cliente: 'Cliente de ejemplo', total: 100, pdte: 0, divisa: 'COP',
@@ -112,7 +112,7 @@ describe('filtros de la conciliación', () => {
 });
 
 describe('conciliado y sin conciliar', () => {
-  const { filas } = conciliar([
+  const base = conciliar([
     venta('1', { medios: [{ id: '6', nombre: 'Pago electrónico', valor: 100 }] }), // pagada al vender
     venta('2'),                                                                    // pagada con comprobante
     venta('3', { pdte: 100 }),                                                     // contra entrega sin cobrar
@@ -121,14 +121,19 @@ describe('conciliado y sin conciliar', () => {
   ], [
     ingreso('I-1', ['2'], [{ id: '1', nombre: 'Efectivo', valor: 100 }]),
     ingreso('I-2', ['4'], [{ id: '1', nombre: 'Efectivo', valor: 60 }], 60),
-  ]);
-  it('clasifica cada venta', () => {
-    expect(Object.fromEntries(filas.map((f) => [f.id, f.conc]))).toEqual({ 1: 'conciliada', 2: 'conciliada', 3: 'pendiente', 4: 'parcial', 5: 'pendiente' });
+  ]).filas;
+  it('el estado del pago sale de Effi', () => {
+    expect(Object.fromEntries(base.map((f) => [f.id, f.conc]))).toEqual({ 1: 'conciliada', 2: 'conciliada', 3: 'pendiente', 4: 'parcial', 5: 'pendiente' });
+    expect(filtrar(base, { ...SIN_FILTROS, pago: 'parcial' }).map((f) => f.id)).toEqual(['4']);
   });
-  it('separa las dos listas y no cuenta como filtro del panel', () => {
-    const ids = (conc: 'si' | 'no') => filtrar(filas, { ...SIN_FILTROS, conc }).map((f) => f.id).sort();
-    expect(ids('si')).toEqual(['1', '2']);
-    expect(ids('no')).toEqual(['3', '4', '5']);
+  it('las dos listas las separa lo que el usuario marcó con "Conciliar", no el estado del pago', () => {
+    const ids = (filas: typeof base, conc: 'si' | 'no') => filtrar(filas, { ...SIN_FILTROS, conc }).map((f) => f.id).sort();
+    // Nada marcado: todo está sin conciliar, aunque ya esté pagado.
+    expect(ids(conMarcas(base, new Set()), 'si')).toEqual([]);
+    expect(ids(conMarcas(base, new Set()), 'no')).toEqual(['1', '2', '3', '4', '5']);
+    const marcadas = conMarcas(base, new Set(['4-1-1', '4-1-3']));
+    expect(ids(marcadas, 'si')).toEqual(['1', '3']);
+    expect(ids(marcadas, 'no')).toEqual(['2', '4', '5']);
     expect(filtrosActivos({ ...SIN_FILTROS, conc: 'no' })).toBe(0);
   });
 });

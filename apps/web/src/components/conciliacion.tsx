@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, TEXTO_CONC, esConciliada, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
+import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, TEXTO_CONC, conMarcas, esConciliada, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
 
 // 🏦 Conciliación por medio de pago. Todo sale de Effi en vivo (función `conciliacion`): ventas con su guía, con qué
 // medio se pagaron y qué comprobante de ingreso las abona. En "Contra entrega / por cobrar" se crean los comprobantes.
@@ -34,7 +34,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
   const [cat, setCat] = useState<Catalogos | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [grupo, setGrupo] = useState(POR_COBRAR);
+  const [grupo, setGrupo] = useState("");
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [resultados, setResultados] = useState<Record<string, Resultado>>({});
   // Fechas del navegador de quien mira: últimos 30 días.
@@ -43,7 +43,20 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
   const [orden, setOrden] = useState<Orden>("fecha");
   // Todo lo consultado → lo que pasa los filtros → totales por medio de pago → el medio elegido ("" = todos).
-  const filas = useMemo(() => conciliar(datos?.ventas ?? [], datos?.ingresos ?? []).filas, [datos]);
+  // Ventas que el usuario ya pasó a conciliados (se guardan en la base del panel, por cuenta).
+  const [conciliadas, setConciliadas] = useState<Set<string>>(new Set());
+  const [moviendo, setMoviendo] = useState(false);
+  const filas = useMemo(() => conMarcas(conciliar(datos?.ventas ?? [], datos?.ingresos ?? []).filas, conciliadas), [datos, conciliadas]);
+
+  async function mover(ventas: Fila[], si: boolean) {
+    if (!ventas.length) return;
+    setMoviendo(true); setError(null);
+    const { error } = await createClient().rpc("conc_marcar", { p_cuenta: cuenta, p_ventas: ventas.map((f) => ({ t: f.t, sucursal: Number(f.sucursal), id: Number(f.id) })), p_conciliada: si });
+    setMoviendo(false);
+    if (error) { setError(`No se pudo guardar: ${error.message}`); return; }
+    setConciliadas((antes) => { const n = new Set(antes); for (const f of ventas) { if (si) n.add(f.clave); else n.delete(f.clave); } return n; });
+    setMarcadas((m) => { const n = new Set(m); for (const f of ventas) n.delete(f.clave); return n; });
+  }
   const filtradas = useMemo(() => filtrar(filas, filtros), [filas, filtros]);
   const grupos = useMemo(() => agrupar(filtradas), [filtradas]);
   const lista = useMemo(() => ordenar(grupo ? filtradas.filter((f) => enGrupo(f, grupo)) : filtradas, orden), [filtradas, grupo, orden]);
@@ -52,18 +65,19 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
   async function consultar() {
     if (!cuenta) return;
     setCargando(true); setError(null); setResultados({});
-    const [r, c] = await Promise.all([
+    const [r, c, m] = await Promise.all([
       llamar<Datos>({ accion: "consultar", cuenta, desde, hasta }),
       cat ? Promise.resolve(null) : llamar<Catalogos>({ accion: "catalogos", cuenta }),
+      createClient().from("conc_conciliadas").select("t_trans,sucursal,id_trans").eq("cuenta", cuenta),
     ]);
     setCargando(false);
     if (!r.ok) { setError(r.mensaje ?? "No se pudo consultar Effi."); return; }
     if (c?.ok) setCat(c);
+    setConciliadas(new Set((m.data ?? []).map((x) => `${x.t_trans}-${x.sucursal}-${x.id_trans}`)));
     setDatos(r);
     setFiltros((f) => ({ ...SIN_FILTROS, conc: f.conc }));
-    const nuevo = conciliar(r.ventas, r.ingresos);
-    setMarcadas(new Set(nuevo.filas.filter((f) => f.sugerida).map((f) => f.clave)));
-    setGrupo(nuevo.grupos.some((g) => g.clave === POR_COBRAR) ? POR_COBRAR : nuevo.grupos[0]?.clave ?? POR_COBRAR);
+    setMarcadas(new Set());
+    setGrupo(""); // todas las ventas; las tarjetas de abajo acotan por medio de pago
   }
 
   if (!cuentas.length) {
@@ -91,7 +105,7 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
         <>
           <Pestanas filas={filas} valor={filtros.conc} divisa={divisa} onCambio={(conc) => setFiltros({ ...filtros, conc })} />
           <FiltrosVentas filas={filas} filtros={filtros} onCambio={setFiltros} orden={orden} onOrden={setOrden} n={filtradas.length} divisa={divisa}
-            copiar={() => lista.map((f) => [f.fecha, TEXTO_CONC[f.conc], `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
+            copiar={() => lista.map((f) => [f.fecha, f.marcada ? "Conciliada" : "Sin conciliar", TEXTO_CONC[f.conc], `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
           {!filtradas.length && <p className="card mb-4 p-4 text-sm text-muted">Ninguna venta cumple esos filtros.</p>}
           <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {filtradas.length > 0 && (
@@ -116,17 +130,19 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
             <Crear cuenta={cuenta} cat={cat} divisa={divisa} filas={lista.filter((f) => marcadas.has(f.clave) && !resultados[f.clave]?.ok)}
               onResultados={(rs) => setResultados((antes) => ({ ...antes, ...Object.fromEntries(rs.map((r) => [`${r.t}-${r.sucursal}-${r.id}`, r])) }))} />
           )}
+          <BarraConciliar lista={lista} marcadas={marcadas} ocupado={moviendo} onMover={mover}
+            onSugeridas={() => setMarcadas(new Set(lista.filter((f) => f.sugerida && !f.marcada).map((f) => f.clave)))} />
           <section className="card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="tabla w-full num">
                 <thead><tr>
-                  {grupo === POR_COBRAR && <th><input type="checkbox" aria-label="Marcar todas" checked={lista.length > 0 && lista.every((f) => marcadas.has(f.clave))}
+                  {<th><input type="checkbox" aria-label="Marcar todas" checked={lista.length > 0 && lista.every((f) => marcadas.has(f.clave))}
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(lista.map((f) => f.clave)) : new Set())} /></th>}
-                  <th>Fecha</th><th>Conciliación</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
+                  <th></th><th>Fecha</th><th>Pago en Effi</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
                   <th className="!text-right">{grupo === POR_COBRAR ? "Por cobrar" : grupo ? "Por este medio" : "Medio de pago"}</th><th>Comprobante de ingreso</th>
                 </tr></thead>
                 <tbody>
-                  {lista.map((f) => <FilaVenta key={f.clave} f={f} grupo={grupo} res={resultados[f.clave]} marcada={marcadas.has(f.clave)}
+                  {lista.map((f) => <FilaVenta key={f.clave} f={f} grupo={grupo} res={resultados[f.clave]} marcada={marcadas.has(f.clave)} ocupado={moviendo} onMover={(si) => mover([f], si)}
                     onMarcar={(si) => setMarcadas((m) => { const n = new Set(m); if (si) n.add(f.clave); else n.delete(f.clave); return n; })} />)}
                 </tbody>
               </table>
@@ -135,6 +151,20 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
         </>
       )}
     </>
+  );
+}
+
+// Acciones sobre las ventas marcadas con la casilla: pasarlas a conciliados o devolverlas.
+function BarraConciliar({ lista, marcadas, ocupado, onMover, onSugeridas }: { lista: Fila[]; marcadas: Set<string>; ocupado: boolean; onMover: (v: Fila[], si: boolean) => void; onSugeridas: () => void }) {
+  const sel = lista.filter((f) => marcadas.has(f.clave));
+  const porConciliar = sel.filter((f) => !f.marcada), porDevolver = sel.filter((f) => f.marcada);
+  return (
+    <div className="card mb-4 flex flex-wrap items-center gap-2 p-3 text-sm">
+      <span className="text-xs text-muted">{sel.length ? `${sel.length} ${sel.length === 1 ? "venta marcada" : "ventas marcadas"}` : "Marca ventas con la casilla, o usa el botón de cada fila."}</span>
+      <button disabled={ocupado || !porConciliar.length} onClick={() => onMover(porConciliar, true)} className="btn-primary px-3 py-1.5 text-sm disabled:opacity-50">Conciliar{porConciliar.length ? ` ${porConciliar.length}` : ""}</button>
+      <button disabled={ocupado || !porDevolver.length} onClick={() => onMover(porDevolver, false)} className={BOTON}>Devolver a sin conciliar{porDevolver.length ? ` ${porDevolver.length}` : ""}</button>
+      <button onClick={onSugeridas} className={BOTON}>Marcar las de guía entregada con saldo</button>
+    </div>
   );
 }
 
@@ -152,8 +182,8 @@ function Pestanas({ filas, valor, divisa, onCambio }: { filas: Fila[]; valor: Fi
   );
   return (
     <div className="mb-4 grid gap-3 lg:grid-cols-3">
-      {boton("no", "Sin conciliar", no, `Con saldo por cobrar o sin pago identificado${parciales ? ` · ${parciales} con abono parcial` : ""}. Por cobrar: ${dinero(no.reduce((a, f) => a + f.pdte, 0), divisa)}`, "border-l-red")}
-      {boton("si", "Conciliado", si, "Sin saldo y con el pago identificado: medio de pago en la venta o comprobante de ingreso", "border-l-green")}
+      {boton("no", "Sin conciliar", no, `Lo que te falta revisar. ${no.filter((f) => f.conc === "conciliada").length} ya tienen el pago identificado en Effi${parciales ? `, ${parciales} con abono parcial` : ""}. Por cobrar: ${dinero(no.reduce((a, f) => a + f.pdte, 0), divisa)}`, "border-l-red")}
+      {boton("si", "Conciliados", si, "Las ventas que pasaste con el botón Conciliar. Puedes devolverlas.", "border-l-green")}
       {boton("", "Todo", filas, "Las dos listas juntas", "border-l-blue")}
     </div>
   );
@@ -217,6 +247,11 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
                 <option value="">Todos</option><option value="con">Con comprobante</option><option value="sin">Sin comprobante</option><option value="individual">Comprobante individual</option><option value="agrupado">Comprobante agrupado</option>
               </select>
             </label>
+            <label className={campo}>Pago en Effi
+              <select value={filtros.pago} onChange={(e) => poner("pago", e.target.value as Filtros["pago"])} className={CAMPO}>
+                <option value="">Todos</option><option value="conciliada">Pago identificado</option><option value="parcial">Abono parcial</option><option value="pendiente">Sin pago</option>
+              </select>
+            </label>
             <label className={campo}>Saldo
               <select value={filtros.saldo} onChange={(e) => poner("saldo", e.target.value as Filtros["saldo"])} className={CAMPO}>
                 <option value="">Todos</option><option value="con">Con saldo por cobrar</option><option value="sin">Pagadas (sin saldo)</option>
@@ -267,13 +302,19 @@ function Cabecera() {
   );
 }
 
-function FilaVenta({ f, grupo, res, marcada, onMarcar }: { f: Fila; grupo: string; res?: Resultado; marcada: boolean; onMarcar: (si: boolean) => void }) {
+function FilaVenta({ f, grupo, res, marcada, ocupado, onMarcar, onMover }: { f: Fila; grupo: string; res?: Resultado; marcada: boolean; ocupado: boolean; onMarcar: (si: boolean) => void; onMover: (si: boolean) => void }) {
   const parte = grupo ? enGrupo(f, grupo) : undefined;
   return (
     <tr>
-      {grupo === POR_COBRAR && <td><input type="checkbox" aria-label={`Marcar ${tipoVenta(f.t)} ${f.numero}`} checked={marcada} disabled={res?.ok} onChange={(e) => onMarcar(e.target.checked)} /></td>}
+      <td><input type="checkbox" aria-label={`Marcar ${tipoVenta(f.t)} ${f.numero}`} checked={marcada} onChange={(e) => onMarcar(e.target.checked)} /></td>
+      <td>
+        <button disabled={ocupado} onClick={() => onMover(!f.marcada)}
+          className={f.marcada ? "rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:text-text disabled:opacity-50" : "btn-primary px-2.5 py-1 text-xs disabled:opacity-50"}>
+          {f.marcada ? "Devolver" : "Conciliar"}
+        </button>
+      </td>
       <td className="text-xs text-muted">{f.fecha}</td>
-      <td><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${f.conc === "conciliada" ? "bg-green/15 text-green" : f.conc === "parcial" ? "bg-amber/15 text-amber" : "bg-red/15 text-red"}`}>{TEXTO_CONC[f.conc]}</span></td>
+      <td><span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${f.conc === "conciliada" ? "bg-green/15 text-green" : f.conc === "parcial" ? "bg-amber/15 text-amber" : "bg-tint/[0.07] text-muted"}`}>{TEXTO_CONC[f.conc]}</span></td>
       <td className="font-semibold">{tipoVenta(f.t)} {f.numero}</td>
       <td>{f.cliente}</td>
       <td>{f.guia ?? <span className="text-muted">{f.tiene_guia ? "sin número" : "sin guía"}</span>}</td>
@@ -317,7 +358,7 @@ function Crear({ cuenta, cat, divisa, filas, onResultados }: { cuenta: string; c
   return (
     <section className="card mb-4 border-l-4 border-l-amber p-4">
       <h2 className="font-display text-base font-semibold">Comprobante de ingreso automático</h2>
-      <p className="mt-1 text-xs text-muted">Crea en Effi un comprobante de ingreso por cada venta marcada, por su saldo pendiente. Vienen marcadas las que tienen la guía entregada. Los comprobantes son reales: quedan en la contabilidad de la cuenta de Effi elegida.</p>
+      <p className="mt-1 text-xs text-muted">Crea en Effi un comprobante de ingreso por cada venta marcada con la casilla, por su saldo pendiente. Los comprobantes son reales: quedan en la contabilidad de la cuenta de Effi elegida.</p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-muted">Medio de pago con el que entró el dinero
           <select value={medio} onChange={(e) => { setMedio(e.target.value); setDestino(""); }} className={CAMPO}>

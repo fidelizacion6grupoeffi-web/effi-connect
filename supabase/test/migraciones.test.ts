@@ -828,4 +828,20 @@ describe('migraciones de Supabase', () => {
     await expect(como(dueno, () => db.query(`insert into public.conc_ingresos (cuenta, t_trans, sucursal, id_trans, valor, ok) values ($1, 4, 1, 1, 1, true)`, [cuenta]))).rejects.toThrow(/permission denied/);
     await expect(como(dueno, () => db.query(`select public.conc_registrar($1, null, 4, 1, 1, 1, true, null, null)`, [cuenta]))).rejects.toThrow(/permission denied/);
   });
+  it('conciliación: el dueño marca y devuelve ventas conciliadas; los demás no', async () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    const cuenta = (await db.query<{ slug: string }>(`select slug from public.effi_accounts limit 1`)).rows[0]!.slug;
+    const marcar = (v: string, si: boolean) => db.query<{ n: number }>(`select public.conc_marcar($1, $2::jsonb, $3) n`, [cuenta, v, si]);
+    const dos = '[{"t":4,"sucursal":1,"id":10},{"t":1,"sucursal":2,"id":11}]';
+    expect((await como(dueno, () => marcar(dos, true))).rows[0]!.n).toBe(2);
+    expect((await como(dueno, () => marcar(dos, true))).rows[0]!.n).toBe(0); // repetir no duplica
+    const ver = () => db.query<{ id_trans: string }>(`select id_trans from public.conc_conciliadas order by id_trans`);
+    expect((await como(dueno, ver)).rows.map((r) => Number(r.id_trans))).toEqual([10, 11]);
+    expect((await como(otro, ver)).rows).toHaveLength(0);
+    await expect(como(otro, () => marcar(dos, true))).rejects.toThrow(/Solo el dueño/);
+    await expect(como(dueno, () => db.query(`delete from public.conc_conciliadas where true`))).rejects.toThrow(/permission denied/);
+    expect((await como(dueno, () => marcar('[{"t":4,"sucursal":1,"id":10}]', false))).rows[0]!.n).toBe(1);
+    expect((await como(dueno, ver)).rows.map((r) => Number(r.id_trans))).toEqual([11]);
+  });
 });
