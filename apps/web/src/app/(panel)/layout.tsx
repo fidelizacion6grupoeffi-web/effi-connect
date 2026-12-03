@@ -35,8 +35,8 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
     : [{ data: null }, { count: 0 }];
   const opciones = esOwner ? (lista ?? []).map((x) => x.nombre as string) : null;
 
-  // Panel solo de fidelización: estilo "neo" (vidrio, neón y movimiento).
-  const neo = usuario.fide === "solo";
+  // Panel con fidelización a la vista: estilo "neo" (vidrio, neón y movimiento).
+  const neo = usuario.fide === "solo" || usuario.fide === "junto";
 
   return (
     <div className={`lg:flex ${neo ? "neo" : ""}`}>

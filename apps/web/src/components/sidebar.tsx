@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Menu, X } from "lucide-react";
+import { ChevronDown, Menu, X } from "lucide-react";
 import { MENU_EN_VIVO, MENU_FIDELIZACION, MENU_PRINCIPAL, MENU_PRONTO, type ItemMenu } from "@/lib/menu";
 import { esSocio, tieneModulo, type Acceso } from "@/lib/modulos";
 import { Logo } from "./ui";
@@ -20,11 +20,16 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
 }) {
   const esOwner = acceso.rol === "owner";
   const soloFide = acceso.fide === "solo"; // el panel muestra solo fidelización (y Configuración al dueño)
+  const dosGrupos = acceso.fide === "junto"; // menú en dos grupos plegables: Fidelización y Desarrollos Effi
+  const neo = soloFide || dosGrupos; // estilo de vidrio y neón
   const path = usePathname();
   const sp = useSearchParams();
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [cambiando, start] = useTransition();
+  // Dos grupos: empieza abierto el de la pantalla en la que se está; cada uno se pliega con su título.
+  const enFide = path.startsWith("/fidelizacion");
+  const [abiertos, setAbiertos] = useState({ fide: enFide, des: !enFide && path !== "/configuracion" });
   // Dueño: qué sociedad mira. Se guarda en su usuario y la base filtra todo por esa sociedad; el país elegido se suelta
   // porque puede ser de otra sociedad.
   async function verSociedad(s: string) {
@@ -61,6 +66,31 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
     );
   };
 
+  const grupo = (id: "fide" | "des", titulo: string, emoji: string, hijos: React.ReactNode) => (
+    <div className="rounded-xl border border-line bg-tint/[0.03]">
+      <button type="button" aria-expanded={abiertos[id]} onClick={() => setAbiertos({ ...abiertos, [id]: !abiertos[id] })}
+        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm font-semibold text-text">
+        <span className="w-5 text-center text-base leading-none" aria-hidden>{emoji}</span>
+        <span className="flex-1 truncate text-left">{titulo}</span>
+        <ChevronDown size={16} className={`text-muted transition-transform ${abiertos[id] ? "rotate-180" : ""}`} />
+      </button>
+      {abiertos[id] && <div className="space-y-3 px-1.5 pb-2">{hijos}</div>}
+    </div>
+  );
+  const tienda = (
+    <>
+      <div className="space-y-0.5">{MENU_PRINCIPAL.filter((it) => !it.soloOwner).map(item)}</div>
+      {MENU_EN_VIVO.some((it) => !it.modulo || tieneModulo(acceso, it.modulo)) && (
+        <div>
+          <div className="px-3 pb-1.5 text-[11px] uppercase tracking-wider text-muted/70">En vivo</div>
+          <div className="space-y-0.5">{MENU_EN_VIVO.map(item)}</div>
+        </div>
+      )}
+      <div className="space-y-0.5">{MENU_PRONTO.map(item)}</div>
+    </>
+  );
+  const deDueno = MENU_PRINCIPAL.filter((it) => it.soloOwner);
+
   const contenido = (
     <>
       <div className="flex items-center gap-2.5 px-3 pt-5 pb-4">
@@ -89,20 +119,20 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
         </Link>}
       </div>
       <nav className="flex-1 overflow-y-auto px-2 space-y-5">
-        {tieneModulo(acceso, "fidelizacion") && (
-          <div>
-            {!soloFide && <div className="px-3 pb-1.5 text-[11px] uppercase tracking-wider text-muted/70">Fidelización</div>}
-            <div className="space-y-0.5">{MENU_FIDELIZACION.map(item)}</div>
+        {dosGrupos ? (
+          <div className="space-y-2">
+            {grupo("fide", "Fidelización", "🎯", <div className="space-y-0.5">{MENU_FIDELIZACION.map(item)}</div>)}
+            {grupo("des", "Desarrollos Effi", "🧪", <>
+              {tienda}
+              {esOwner && <div className="space-y-0.5">{deDueno.filter((it) => it.href !== "/configuracion").map(item)}</div>}
+            </>)}
           </div>
+        ) : (
+          <>
+            {tieneModulo(acceso, "fidelizacion") && <div className="space-y-0.5">{MENU_FIDELIZACION.map(item)}</div>}
+            {tienda}
+          </>
         )}
-        <div className="space-y-0.5">{MENU_PRINCIPAL.filter((it) => !it.soloOwner).map(item)}</div>
-        {MENU_EN_VIVO.some((it) => !it.modulo || tieneModulo(acceso, it.modulo)) && (
-          <div>
-            <div className="px-3 pb-1.5 text-[11px] uppercase tracking-wider text-muted/70">En vivo</div>
-            <div className="space-y-0.5">{MENU_EN_VIVO.map(item)}</div>
-          </div>
-        )}
-        <div className="space-y-0.5">{MENU_PRONTO.map(item)}</div>
         {/* Usuario maestro: lo que nadie más puede ver, sin importar la sociedad. */}
         {esOwner && (
           <div className="rounded-xl border border-amber/25 bg-amber/[0.04] py-1.5">
@@ -114,7 +144,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
                 {porAceptar === 1 ? "1 registro por aceptar" : `${porAceptar} registros por aceptar`}
               </Link>
             )}
-            <div className="space-y-0.5">{MENU_PRINCIPAL.filter((it) => it.soloOwner).map(item)}</div>
+            <div className="space-y-0.5">{deDueno.filter((it) => !dosGrupos || it.href === "/configuracion").map(item)}</div>
           </div>
         )}
       </nav>
@@ -126,7 +156,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           </span>
         )}
         <div className="flex items-center gap-1.5">
-          {soloFide ? <CambiarMovimiento /> : <CambiarTema />}
+          {neo ? <CambiarMovimiento /> : <CambiarTema />}
           {email !== "acceso-libre@effi-connect.invalid" && <Salir email={email} />}
         </div>
       </div>
@@ -142,7 +172,7 @@ export function Sidebar({ acceso, email, ultimoSync, sociedad, sociedades, vista
           <span className="font-display font-semibold tracking-tight">Effi Connect</span>
         </div>
         <div className="flex items-center gap-2">
-          {soloFide ? <CambiarMovimiento /> : <CambiarTema />}
+          {neo ? <CambiarMovimiento /> : <CambiarTema />}
           <button onClick={() => setAbierto(!abierto)} className="rounded-xl border border-line p-2 text-muted hover:text-text" aria-label={abierto ? "Cerrar menú" : "Abrir menú"} aria-expanded={abierto}>
             {abierto ? <X size={18} /> : <Menu size={18} />}
           </button>

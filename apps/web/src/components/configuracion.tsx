@@ -96,7 +96,7 @@ export function Configuracion({ datos, supabaseUrl, entradaLibre = false, fide =
 // Qué pantallas muestra el panel: las de la tienda, las de fidelización o ambas.
 const MODOS: { id: ModoFide; nombre: string; detalle: string }[] = [
   { id: "oculto", nombre: "Tienda", detalle: "Datos, novedades, dinero y lo demás. Fidelización no aparece." },
-  { id: "junto", nombre: "Tienda y fidelización", detalle: "Todas las pantallas, con las de fidelización arriba." },
+  { id: "junto", nombre: "Fidelización y Desarrollos Effi", detalle: "Dos grupos en el menú: Fidelización, y Desarrollos Effi con las pantallas de tienda." },
   { id: "solo", nombre: "Solo fidelización", detalle: "Solo bonificación, cumpleaños, volumen y clientes. Lo demás se oculta." },
 ];
 function ModulosPanel({ modo }: { modo: ModoFide }) {
