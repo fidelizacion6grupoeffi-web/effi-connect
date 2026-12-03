@@ -8,6 +8,10 @@ verify_jwt = false
 [functions.auto-vigilancia]
 verify_jwt = false
 
+# conciliacion valida ella misma la sesión del dueño.
+[functions.conciliacion]
+verify_jwt = false
+
 [functions.effi-sync]
 verify_jwt = false
 

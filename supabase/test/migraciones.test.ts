@@ -817,4 +817,15 @@ describe('migraciones de Supabase', () => {
       .some((q) => /^\s*(update|delete\s+from)\s/i.test(q) && !/\bwhere\b/i.test(q))).map((f) => f.proname);
     expect(malas).toEqual([]);
   });
+  it('conciliación: la bitácora de comprobantes la escribe el servidor y solo la ve el dueño', async () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    const cuenta = (await db.query<{ slug: string }>(`select slug from public.effi_accounts limit 1`)).rows[0]!.slug;
+    await db.query(`select public.conc_registrar($1, 'dueno@example.com', 4, 1, 213, 24900, true, 'Comprobante creado', '{}'::jsonb)`, [cuenta]);
+    const ver = () => db.query<{ valor: string }>(`select valor from public.conc_ingresos`);
+    expect((await como(dueno, ver)).rows).toHaveLength(1);
+    expect((await como(otro, ver)).rows).toHaveLength(0);
+    await expect(como(dueno, () => db.query(`insert into public.conc_ingresos (cuenta, t_trans, sucursal, id_trans, valor, ok) values ($1, 4, 1, 1, 1, true)`, [cuenta]))).rejects.toThrow(/permission denied/);
+    await expect(como(dueno, () => db.query(`select public.conc_registrar($1, null, 4, 1, 1, 1, true, null, null)`, [cuenta]))).rejects.toThrow(/permission denied/);
+  });
 });

@@ -77,3 +77,12 @@ Módulo para quien hace fidelización de clientes; viene oculto y se activa en C
 - **Mínimos por defecto (guías/mes):** Colombia 100 / 300 / 1 500 / 4 500 · Guatemala 0 / 600 / 1 800 / 4 200 · República Dominicana y Ecuador 120 / 600 / 1 200 / 1 800 · Costa Rica 90 / 600 / 1 800 / 3 000. Se editan en "Reglas y datos".
 - **Tendencia de envíos:** con 6 meses o más, promedio de los últimos 3 contra los 3 anteriores; si no, último mes contra el anterior. Crece o cae a partir de ±15 %.
 - **Cumpleaños:** por mes y día; "felicitado" se marca por año.
+
+## 8. Conciliación por medio de pago (`apps/web/src/lib/conciliacion.ts`, función `conciliacion`)
+Solo datos de Effi, consultados en vivo: remisiones y facturas de venta del periodo (con su guía), y los comprobantes de ingreso desde el inicio del periodo.
+
+- **Medio de pago de una venta:** los de la venta misma (`lista_medios_pago`) más los de cada comprobante de ingreso que la abona. Un pago mixto se reparte en la proporción de cada medio.
+- **Contra entrega / por cobrar:** toda venta con saldo pendiente (`pdte_cobro` > 0) aparece ahí por ese saldo.
+- **Remisión facturada:** cuenta la factura, no la remisión (si la API key deja ver facturas).
+- **Comprobante individual o agrupado:** individual si el comprobante abona una sola venta.
+- **Comprobante automático:** uno por venta, por el saldo pendiente que Effi reporta en ese momento (la venta se vuelve a consultar antes de crear), con el medio de pago y la caja o cuenta que elige el usuario. `idempotency_key` = venta + saldo: repetir no duplica. Vienen marcadas las ventas con guía entregada. Queda bitácora en `conc_ingresos`.

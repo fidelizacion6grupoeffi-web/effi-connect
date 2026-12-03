@@ -1,0 +1,74 @@
+// Conciliación por medio de pago (funciones puras, con pruebas en apps/web/test/conciliacion.test.ts).
+// Fuente de verdad: docs/reglas-negocio.md, sección 8. Los datos llegan de la función `conciliacion` (Effi en vivo).
+
+export type Medio = { id: string; nombre: string; valor: number };
+export type Venta = {
+  t: number; sucursal: string; id: string; numero: string; fecha: string; cliente: string; total: number; pdte: number; divisa: string;
+  facturada: boolean; guia: string | null; tiene_guia: boolean; estado_guia: string | null; forma: string; medios: Medio[];
+};
+export type Ingreso = { sucursal: string; id: string; numero: string; fecha: string; total: number; medios: Medio[]; abonos: { t: number; sucursal: string; id: string; valor: number }[] };
+
+export type Comprobante = { numero: string; fecha: string; valor: number; individual: boolean; ventas: number };
+export type Parte = { grupo: string; nombre: string; valor: number };
+export type Fila = Venta & { clave: string; comprobantes: Comprobante[]; partes: Parte[]; sugerida: boolean };
+export type Grupo = { clave: string; nombre: string; ventas: number; valor: number; conGuia: number; sinGuia: number; conComprobante: number; sinComprobante: number };
+
+export const POR_COBRAR = "por-cobrar"; // contra entrega o crédito: la venta tiene saldo y nadie ha registrado el pago
+export const SIN_MEDIO = "sin-medio"; // sin saldo y sin medio de pago a la vista (devolución, anticipo…)
+export const claveVenta = (v: { t: number; sucursal: string; id: string }) => `${v.t}-${v.sucursal}-${v.id}`;
+export const tipoVenta = (t: number) => (t === 1 ? "Factura" : "Remisión");
+const entregada = (estado: string | null) => /entregad/i.test(estado ?? "");
+
+// Cada venta cae en el grupo de cada medio de pago con el que se pagó (en la venta misma o en un comprobante de
+// ingreso que la abona) y, si aún tiene saldo, también en "Contra entrega / por cobrar" por ese saldo.
+export function conciliar(ventas: Venta[], ingresos: Ingreso[]): { filas: Fila[]; grupos: Grupo[] } {
+  // Una remisión ya facturada pasa su cuenta por cobrar a la factura: si las facturas se ven, cuenta la factura.
+  const hayFacturas = ventas.some((v) => v.t === 1);
+  const abonos = new Map<string, { ing: Ingreso; valor: number }[]>();
+  for (const ing of ingresos) for (const a of ing.abonos) {
+    const k = claveVenta(a);
+    abonos.set(k, [...(abonos.get(k) ?? []), { ing, valor: a.valor }]);
+  }
+
+  const filas: Fila[] = ventas.filter((v) => !(v.facturada && hayFacturas)).map((v) => {
+    const clave = claveVenta(v);
+    const partes = new Map<string, Parte>();
+    const sumar = (grupo: string, nombre: string, valor: number) => {
+      const p = partes.get(grupo) ?? { grupo, nombre, valor: 0 };
+      p.valor += valor;
+      partes.set(grupo, p);
+    };
+    for (const m of v.medios) sumar(`m-${m.id}`, m.nombre, m.valor);
+    const comprobantes: Comprobante[] = [];
+    for (const { ing, valor } of abonos.get(clave) ?? []) {
+      comprobantes.push({ numero: ing.numero, fecha: ing.fecha, valor, individual: ing.abonos.length === 1, ventas: ing.abonos.length });
+      // El abono se reparte entre los medios de pago del comprobante en la proporción de cada uno.
+      const base = ing.medios.reduce((a, m) => a + m.valor, 0);
+      if (!ing.medios.length || base <= 0) sumar(SIN_MEDIO, "Sin medio de pago visible", valor);
+      else for (const m of ing.medios) sumar(`m-${m.id}`, m.nombre, valor * m.valor / base);
+    }
+    if (v.pdte > 0.005) sumar(POR_COBRAR, "Contra entrega / por cobrar", v.pdte);
+    if (!partes.size) sumar(SIN_MEDIO, "Sin medio de pago visible", v.total);
+    return { ...v, clave, comprobantes, partes: [...partes.values()], sugerida: v.pdte > 0.005 && v.tiene_guia && entregada(v.estado_guia) };
+  }).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero, "es", { numeric: true }));
+
+  const grupos = new Map<string, Grupo>();
+  for (const f of filas) for (const p of f.partes) {
+    const g = grupos.get(p.grupo) ?? { clave: p.grupo, nombre: p.nombre, ventas: 0, valor: 0, conGuia: 0, sinGuia: 0, conComprobante: 0, sinComprobante: 0 };
+    g.ventas++;
+    g.valor += p.valor;
+    if (f.tiene_guia) g.conGuia++; else g.sinGuia++;
+    if (f.comprobantes.length) g.conComprobante++; else g.sinComprobante++;
+    grupos.set(p.grupo, g);
+  }
+  // Primero lo que falta por cobrar; después los medios de pago por valor.
+  const orden = (g: Grupo) => (g.clave === POR_COBRAR ? 0 : g.clave === SIN_MEDIO ? 2 : 1);
+  return { filas, grupos: [...grupos.values()].sort((a, b) => orden(a) - orden(b) || b.valor - a.valor) };
+}
+
+export const enGrupo = (f: Fila, grupo: string) => f.partes.find((p) => p.grupo === grupo);
+
+export function dinero(n: number, divisa: string): string {
+  try { return new Intl.NumberFormat("es-CO", { style: "currency", currency: divisa || "COP", maximumFractionDigits: 0 }).format(n); }
+  catch { return `${Math.round(n).toLocaleString("es-CO")} ${divisa}`; }
+}
