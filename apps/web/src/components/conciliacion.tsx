@@ -299,7 +299,7 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
 }
 
 // Filtros en el encabezado de la tabla: uno debajo del título de cada columna.
-const MINI = "w-full min-w-[5.5rem] rounded-md border border-line bg-panel px-1.5 py-1 text-xs font-normal normal-case tracking-normal text-text outline-none focus:border-blue";
+const MINI = "block w-full min-w-[7rem] rounded-md border border-line bg-panel px-1.5 py-1 text-xs font-normal normal-case tracking-normal text-text outline-none focus:border-blue";
 function FiltrosColumnas({ filas, filtros, onCambio, grupo, onGrupo, grupos }: {
   filas: Fila[]; filtros: Filtros; onCambio: (f: Filtros) => void; grupo: string; onGrupo: (g: string) => void; grupos: { clave: string; nombre: string }[];
 }) {
@@ -311,57 +311,57 @@ function FiltrosColumnas({ filas, filtros, onCambio, grupo, onGrupo, grupos }: {
     <tr className="align-top">
       <th></th>
       <th>{activos > 0 && <button className="rounded-md border border-line px-1.5 py-1 text-xs font-semibold normal-case tracking-normal text-muted hover:text-text" onClick={() => { onCambio({ ...SIN_FILTROS, conc: filtros.conc }); onGrupo(""); }}>Limpiar</button>}</th>
-      <th>
+      <th><div className="grid gap-1">
         <input type="date" aria-label="Fecha desde" title="Fecha desde" value={filtros.desde} onChange={(e) => poner("desde", e.target.value)} className={MINI} />
-        <input type="date" aria-label="Fecha hasta" title="Fecha hasta" value={filtros.hasta} onChange={(e) => poner("hasta", e.target.value)} className={`${MINI} mt-1`} />
-      </th>
-      <th>
+        <input type="date" aria-label="Fecha hasta" title="Fecha hasta" value={filtros.hasta} onChange={(e) => poner("hasta", e.target.value)} className={`${MINI}`} />
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por pago en Effi" value={filtros.pago} onChange={(e) => poner("pago", e.target.value as Filtros["pago"])} className={MINI}>
           <option value="">Todos</option><option value="conciliada">Pago identificado</option><option value="parcial">Abono parcial</option><option value="pendiente">Sin pago</option>
         </select>
-      </th>
-      <th>
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por tipo de venta" value={filtros.tipo} onChange={(e) => poner("tipo", e.target.value as Filtros["tipo"])} className={MINI}>
           <option value="">Todas</option><option value="4">Remisiones</option><option value="1">Facturas</option>
         </select>
-        <input type="search" aria-label="Buscar número de venta" placeholder="Número" value={filtros.venta} onChange={(e) => poner("venta", e.target.value)} className={`${MINI} mt-1`} />
-      </th>
+        <input type="search" aria-label="Buscar número de venta" placeholder="Número" value={filtros.venta} onChange={(e) => poner("venta", e.target.value)} className={`${MINI}`} />
+      </div></th>
       <th><input type="search" aria-label="Buscar cliente" placeholder="Buscar cliente" value={filtros.cliente} onChange={(e) => poner("cliente", e.target.value)} className={`${MINI} min-w-[8rem]`} /></th>
-      <th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar con o sin guía" value={filtros.guia} onChange={(e) => poner("guia", e.target.value as Filtros["guia"])} className={MINI}>
           <option value="">Todas</option><option value="con">Con guía</option><option value="sin">Sin guía</option>
         </select>
-        <input type="search" aria-label="Buscar número de guía" placeholder="Número" value={filtros.guiaq} onChange={(e) => poner("guiaq", e.target.value)} className={`${MINI} mt-1`} />
-      </th>
-      <th>
+        <input type="search" aria-label="Buscar número de guía" placeholder="Número" value={filtros.guiaq} onChange={(e) => poner("guiaq", e.target.value)} className={`${MINI}`} />
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por transportadora" value={filtros.transportadora} onChange={(e) => poner("transportadora", e.target.value)} className={MINI}>
           <option value="">Todas</option>{transp.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-      </th>
-      <th>
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por estado de la guía" value={filtros.estados.length === 1 ? filtros.estados[0] : ""} onChange={(e) => poner("estados", e.target.value ? [e.target.value] : [])} className={MINI}>
           <option value="">{filtros.estados.length > 1 ? `${filtros.estados.length} estados` : "Todos"}</option>{estados.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-      </th>
-      <th>
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por liquidación en wallet" value={filtros.wallet} onChange={(e) => poner("wallet", e.target.value as Filtros["wallet"])} className={MINI}>
           <option value="">Todas</option><option value="si">Liquidada</option><option value="no">Sin liquidar</option><option value="na">No pasa por la wallet</option>
         </select>
-      </th>
-      <th>
+      </div></th>
+      <th><div className="grid gap-1">
         <input type="number" min={0} aria-label="Total desde" placeholder="Desde" value={filtros.min} onChange={(e) => poner("min", e.target.value)} className={MINI} />
-        <input type="number" min={0} aria-label="Total hasta" placeholder="Hasta" value={filtros.max} onChange={(e) => poner("max", e.target.value)} className={`${MINI} mt-1`} />
-      </th>
-      <th>
+        <input type="number" min={0} aria-label="Total hasta" placeholder="Hasta" value={filtros.max} onChange={(e) => poner("max", e.target.value)} className={`${MINI}`} />
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por medio de pago" value={grupo} onChange={(e) => onGrupo(e.target.value)} className={MINI}>
           <option value="">Todos</option>{grupos.map((g) => <option key={g.clave} value={g.clave}>{g.nombre}</option>)}
         </select>
-      </th>
-      <th>
+      </div></th>
+      <th><div className="grid gap-1">
         <select aria-label="Filtrar por comprobante de ingreso" value={filtros.comprobante} onChange={(e) => poner("comprobante", e.target.value as Filtros["comprobante"])} className={MINI}>
           <option value="">Todos</option><option value="con">Con comprobante</option><option value="sin">Sin comprobante</option><option value="individual">Individual</option><option value="agrupado">Agrupado</option>
         </select>
-      </th>
+      </div></th>
     </tr>
   );
 }
