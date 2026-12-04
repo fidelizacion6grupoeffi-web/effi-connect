@@ -103,3 +103,12 @@ Informes (`operacion_informes`, pestañas del Panel de operación):
 - **Ciudades**: departamento → ciudad → transportadora. Mejores y peores ciudades solo con 5 o más guías cerradas.
 - **Fletes y devoluciones**: lo cobrado en el wallet por envío, devolución y fulfillment, por transportadora. Costo logístico = suma de los tres; se compara contra el recaudo pagado.
 - **Productos por ciudad**: guías y unidades de cada producto en cada ciudad, con su efectividad.
+
+## 10. Pedidos
+
+Pantalla `/pedidos` (solo el dueño). Lee Effi en vivo con la función `pedidos` y **no crea ni cambia nada**.
+
+- **Por remisionar**: órdenes de venta vigentes sin remisión ni factura. **Por guía**: remisiones vigentes sin guía. Las dos juntas son «Por enviar».
+- Con guía, la etapa sale del estado de la guía: generada · en tránsito (camino, reparto, oficina) · novedad · finalizada (entregada, devuelta, indemnizada).
+- **Pago**: manda el estado del pago en la tienda en línea (`transaction_status`: success = ya pagó). Si no hay, una remisión con saldo «paga al recibir» y sin saldo «ya pagó»; una orden se guía por su forma de pago.
+- Cotizar fletes y crear remisiones o guías no hace parte de esta pantalla.
