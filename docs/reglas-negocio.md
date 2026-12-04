@@ -89,3 +89,11 @@ Solo datos de Effi, consultados en vivo: remisiones y facturas de venta del peri
 - **Liquidada en wallet:** la marca de liquidación de la guía (`liquidacion_efficommerce`) y su tipo: con recaudo, sin recaudo, devolución o indemnización. Solo aplica a guías de transportadoras Effi. También se sugiere el comprobante de las liquidadas con recaudo.
 - **Conciliada / sin conciliar:** conciliada = sin saldo pendiente y con el pago identificado (medio de pago en la venta o comprobante de ingreso). Parcial = tiene abonos y aún queda saldo. Sin conciliar = con saldo sin abonos, o sin saldo pero sin pago a la vista. Lo parcial se cuenta en "Sin conciliar".
 - **Conciliar (manual):** las listas "Sin conciliar" y "Conciliados" las separa el botón Conciliar, que guarda la venta en `conc_conciliadas`; se puede devolver. El estado del pago en Effi (pago identificado, abono parcial, sin pago) es una columna de ayuda y un filtro, no decide la lista. Esto reemplaza la regla automática del punto anterior.
+
+## 9. Panel de operación
+
+Pantalla `/operacion` (módulo Datos). Reúne en un solo lugar lo que ya calcula el panel y agrega dos cálculos (`operacion_panel`):
+
+- **Dinero en la calle** = recaudo de guías entregadas que el wallet todavía no paga + recaudo de guías abiertas (pendiente, tránsito, novedad, oficina). Solo guías con recaudo.
+- **Por producto**: el contenido de la guía (`2 * Producto A. 1 * Producto B.`) se separa por producto. El dinero de la guía se reparte **por unidades**. Utilidad = recaudo del wallet − costo − flete − flete de devolución − fulfillment. Una guía sin el formato `N * nombre` cuenta como un producto con su contenido completo.
+- Efectividad, transportadoras, estancadas (más de 5 días sin cambio) y utilidad neta usan las funciones existentes (`kpi_resumen`, `kpi_transportadoras`, `kpi_estancadas`, `kpi_utilidad`).

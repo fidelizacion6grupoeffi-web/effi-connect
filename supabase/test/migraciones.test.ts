@@ -844,4 +844,36 @@ describe('migraciones de Supabase', () => {
     expect((await como(dueno, () => marcar('[{"t":4,"sucursal":1,"id":10}]', false))).rows[0]!.n).toBe(1);
     expect((await como(dueno, ver)).rows.map((r) => Number(r.id_trans))).toEqual([11]);
   });
+  it('panel de operación: dinero en la calle y productos repartidos por unidades', async () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    await db.exec(`
+      insert into public.effi_accounts (slug, nombre, tipo, pais, divisa, empresa_id) values ('T_OPE', 'Tienda operación', 'tienda', 'CO', 'COP', 91);
+      insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, recaudo, valor_recaudo, contenido, fecha_recaudo) values
+        ('T_OPE', 91, 1, 1, 'OP1', '2026-03-10 15:00+00', 4, true, 100000, '2 * Crema A. 1 * Gel B.', '2026-03-12 15:00+00'),
+        ('T_OPE', 91, 1, 2, 'OP2', '2026-03-10 15:00+00', 4, true, 50000, '1 * Crema A.', null),
+        ('T_OPE', 91, 1, 3, 'OP3', '2026-03-10 15:00+00', 2, true, 70000, 'Gel B', null);
+      insert into public.effi_wallet (cuenta, id, t_movimiento, valor, guia_inicial, vigente) values
+        ('T_OPE', 1, 1, 90000, 'OP1', true), ('T_OPE', 2, 13, -30000, 'OP1', true), ('T_OPE', 3, 7, -12000, 'OP1', true);
+      refresh materialized view public.effi_mv_guia_wallet;
+    `);
+    const q = () => db.query<{ p: { calle: { sin_liquidar: number; en_camino: number; total: number; n_sin_liquidar: number } | null; productos: { producto: string; guias: number; unidades: number; recaudo: number; utilidad: number; entregadas: number }[] } }>(
+      `select public.operacion_panel('T_OPE', '2026-03-01', '2026-03-31') p`);
+    const p = (await como(dueno, q)).rows[0]!.p;
+    expect(Number(p.calle!.sin_liquidar)).toBe(50000);
+    expect(p.calle!.n_sin_liquidar).toBe(1);
+    expect(Number(p.calle!.en_camino)).toBe(70000);
+    expect(Number(p.calle!.total)).toBe(120000);
+    const crema = p.productos.find((x) => x.producto === 'Crema A')!;
+    const gel = p.productos.find((x) => x.producto === 'Gel B')!;
+    expect(p.productos).toHaveLength(2);
+    expect([crema.guias, Number(crema.unidades), crema.entregadas]).toEqual([2, 3, 2]);
+    expect(Number(crema.recaudo)).toBe(60000); // 2 de 3 unidades de OP1
+    expect(Number(crema.utilidad)).toBe(32000); // (90000 − 30000 − 12000) × 2/3
+    expect([gel.guias, Number(gel.unidades)]).toEqual([2, 2]);
+    expect(Number(gel.utilidad)).toBe(16000);
+    const ajeno = (await como(otro, q)).rows[0]!.p;
+    expect(ajeno.productos).toHaveLength(0);
+    expect(Number(ajeno.calle!.total)).toBe(0);
+  });
 });
