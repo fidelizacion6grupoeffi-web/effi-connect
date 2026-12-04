@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, TEXTO_CONC, conMarcas, esConciliada, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
+import { descargarXlsx } from "@/lib/xlsx";
+import { POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_TRANSPORTADORA, filasExcel, TEXTO_CONC, conMarcas, esConciliada, agrupar, conciliar, dinero, enGrupo, filtrar, filtrosActivos, opciones, ordenar, textoWallet, tipoVenta, type Fila, type Filtros, type Ingreso, type Orden, type Venta } from "@/lib/conciliacion";
 
 // 🏦 Conciliación por medio de pago. Todo sale de Effi en vivo (función `conciliacion`): ventas con su guía, con qué
 // medio se pagaron y qué comprobante de ingreso las abona. En "Contra entrega / por cobrar" se crean los comprobantes.
@@ -105,8 +106,8 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
         <>
           <Pestanas filas={filas} valor={filtros.conc} divisa={divisa} onCambio={(conc) => setFiltros({ ...filtros, conc })} />
           <FiltrosVentas filas={filas} filtros={filtros} onCambio={setFiltros} orden={orden} onOrden={setOrden} n={filtradas.length} divisa={divisa}
-            copiar={() => lista.map((f) => [f.fecha, f.marcada ? "Conciliada" : "Sin conciliar", TEXTO_CONC[f.conc], `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
-          {!filtradas.length && <p className="card mb-4 p-4 text-sm text-muted">Ninguna venta cumple esos filtros.</p>}
+            descargar={() => descargarXlsx(`conciliacion-${cuenta}-${desde}-a-${hasta}`, filasExcel(lista), "Conciliación")}
+            copiar={() => lista.map((f) => [f.fecha, f.marcada ? "Conciliada" : "Sin conciliar", TEXTO_CONC[f.conc], `${tipoVenta(f.t)} ${f.numero}`, f.cliente, f.guia ?? "", f.transportadora ?? "", f.estado_guia ?? "", textoWallet(f), Math.round(f.total), Math.round(f.pdte), f.partes.map((p) => p.nombre).join(" + "), f.comprobantes.map((x) => x.numero).join(" ")].join("\t")).join("\n")} />
           <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {filtradas.length > 0 && (
               <button onClick={() => setGrupo("")} aria-pressed={grupo === ""} className={`card p-4 text-left ${grupo === "" ? "border-blue ring-1 ring-blue" : ""}`}>
@@ -138,10 +139,13 @@ export function Conciliacion({ cuentas }: { cuentas: { slug: string; nombre: str
                 <thead><tr>
                   {<th><input type="checkbox" aria-label="Marcar todas" checked={lista.length > 0 && lista.every((f) => marcadas.has(f.clave))}
                     onChange={(e) => setMarcadas(e.target.checked ? new Set(lista.map((f) => f.clave)) : new Set())} /></th>}
-                  <th></th><th>Fecha</th><th>Pago en Effi</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
+                  <th></th><th>Fecha</th><th>Pago en Effi</th><th>Venta</th><th>Cliente</th><th>Guía</th><th>Transportadora</th><th>Estado de la guía</th><th>Liquidada en wallet</th><th className="!text-right">Total</th>
                   <th className="!text-right">{grupo === POR_COBRAR ? "Por cobrar" : grupo ? "Por este medio" : "Medio de pago"}</th><th>Comprobante de ingreso</th>
-                </tr></thead>
+                </tr>
+                <FiltrosColumnas filas={filas} filtros={filtros} onCambio={setFiltros} grupo={grupo} onGrupo={setGrupo} grupos={grupos} />
+                </thead>
                 <tbody>
+                  {!lista.length && <tr><td colSpan={13} className="py-6 text-center text-sm text-muted">Ninguna venta cumple esos filtros.</td></tr>}
                   {lista.map((f) => <FilaVenta key={f.clave} f={f} grupo={grupo} res={resultados[f.clave]} marcada={marcadas.has(f.clave)} ocupado={moviendo} onMover={(si) => mover([f], si)}
                     onMarcar={(si) => setMarcadas((m) => { const n = new Set(m); if (si) n.add(f.clave); else n.delete(f.clave); return n; })} />)}
                 </tbody>
@@ -189,10 +193,10 @@ function Pestanas({ filas, valor, divisa, onCambio }: { filas: Fila[]; valor: Fi
   );
 }
 
-function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, copiar }: {
-  filas: Fila[]; filtros: Filtros; onCambio: (f: Filtros) => void; orden: Orden; onOrden: (o: Orden) => void; n: number; divisa: string; copiar: () => string;
+function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, copiar, descargar }: {
+  filas: Fila[]; filtros: Filtros; onCambio: (f: Filtros) => void; orden: Orden; onOrden: (o: Orden) => void; n: number; divisa: string; copiar: () => string; descargar: () => void;
 }) {
-  const [abierto, setAbierto] = useState(true);
+  const [abierto, setAbierto] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const activos = filtrosActivos(filtros);
   const poner = <K extends keyof Filtros>(k: K, v: Filtros[K]) => onCambio({ ...filtros, [k]: v });
@@ -213,7 +217,7 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
     <section className="card mb-4">
       <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <button onClick={() => setAbierto(!abierto)} aria-expanded={abierto} className="font-display text-base font-semibold">
-          Filtros{activos ? ` · ${activos} ${activos === 1 ? "activo" : "activos"}` : ""} <span className="text-xs font-normal text-muted">{abierto ? "ocultar" : "mostrar"}</span>
+          Más filtros{activos ? ` · ${activos} ${activos === 1 ? "activo" : "activos"}` : ""} <span className="text-xs font-normal text-muted">{abierto ? "ocultar" : "mostrar"}</span>
         </button>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>{n} de {filas.length} ventas</span>
@@ -222,6 +226,7 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
               <option value="fecha">Fecha</option><option value="total">Total</option><option value="pdte">Saldo por cobrar</option><option value="cliente">Cliente</option><option value="estado">Estado de la guía</option>
             </select>
           </label>
+          <button className={BOTON} onClick={descargar}>Descargar Excel</button>
           <button className={BOTON} onClick={() => navigator.clipboard.writeText(copiar()).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000); }, () => {})}>{copiado ? "Copiada" : "Copiar la lista"}</button>
           {activos > 0 && <button className={BOTON} onClick={() => onCambio({ ...SIN_FILTROS, conc: filtros.conc })}>Limpiar filtros</button>}
         </div>
@@ -293,6 +298,74 @@ function FiltrosVentas({ filas, filtros, onCambio, orden, onOrden, n, divisa, co
   );
 }
 
+// Filtros en el encabezado de la tabla: uno debajo del título de cada columna.
+const MINI = "w-full min-w-[5.5rem] rounded-md border border-line bg-panel px-1.5 py-1 text-xs font-normal normal-case tracking-normal text-text outline-none focus:border-blue";
+function FiltrosColumnas({ filas, filtros, onCambio, grupo, onGrupo, grupos }: {
+  filas: Fila[]; filtros: Filtros; onCambio: (f: Filtros) => void; grupo: string; onGrupo: (g: string) => void; grupos: { clave: string; nombre: string }[];
+}) {
+  const poner = <K extends keyof Filtros>(k: K, v: Filtros[K]) => onCambio({ ...filtros, [k]: v });
+  const estados = useMemo(() => [...opciones(filas, (f) => f.estado_guia), ...(filas.some((f) => !f.estado_guia) ? [SIN_ESTADO] : [])], [filas]);
+  const transp = useMemo(() => [...opciones(filas, (f) => f.transportadora), ...(filas.some((f) => !f.transportadora) ? [SIN_TRANSPORTADORA] : [])], [filas]);
+  const activos = filtrosActivos(filtros) + (grupo ? 1 : 0);
+  return (
+    <tr className="align-top">
+      <th></th>
+      <th>{activos > 0 && <button className="rounded-md border border-line px-1.5 py-1 text-xs font-semibold normal-case tracking-normal text-muted hover:text-text" onClick={() => { onCambio({ ...SIN_FILTROS, conc: filtros.conc }); onGrupo(""); }}>Limpiar</button>}</th>
+      <th>
+        <input type="date" aria-label="Fecha desde" title="Fecha desde" value={filtros.desde} onChange={(e) => poner("desde", e.target.value)} className={MINI} />
+        <input type="date" aria-label="Fecha hasta" title="Fecha hasta" value={filtros.hasta} onChange={(e) => poner("hasta", e.target.value)} className={`${MINI} mt-1`} />
+      </th>
+      <th>
+        <select aria-label="Filtrar por pago en Effi" value={filtros.pago} onChange={(e) => poner("pago", e.target.value as Filtros["pago"])} className={MINI}>
+          <option value="">Todos</option><option value="conciliada">Pago identificado</option><option value="parcial">Abono parcial</option><option value="pendiente">Sin pago</option>
+        </select>
+      </th>
+      <th>
+        <select aria-label="Filtrar por tipo de venta" value={filtros.tipo} onChange={(e) => poner("tipo", e.target.value as Filtros["tipo"])} className={MINI}>
+          <option value="">Todas</option><option value="4">Remisiones</option><option value="1">Facturas</option>
+        </select>
+        <input type="search" aria-label="Buscar número de venta" placeholder="Número" value={filtros.venta} onChange={(e) => poner("venta", e.target.value)} className={`${MINI} mt-1`} />
+      </th>
+      <th><input type="search" aria-label="Buscar cliente" placeholder="Buscar cliente" value={filtros.cliente} onChange={(e) => poner("cliente", e.target.value)} className={`${MINI} min-w-[8rem]`} /></th>
+      <th>
+        <select aria-label="Filtrar con o sin guía" value={filtros.guia} onChange={(e) => poner("guia", e.target.value as Filtros["guia"])} className={MINI}>
+          <option value="">Todas</option><option value="con">Con guía</option><option value="sin">Sin guía</option>
+        </select>
+        <input type="search" aria-label="Buscar número de guía" placeholder="Número" value={filtros.guiaq} onChange={(e) => poner("guiaq", e.target.value)} className={`${MINI} mt-1`} />
+      </th>
+      <th>
+        <select aria-label="Filtrar por transportadora" value={filtros.transportadora} onChange={(e) => poner("transportadora", e.target.value)} className={MINI}>
+          <option value="">Todas</option>{transp.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </th>
+      <th>
+        <select aria-label="Filtrar por estado de la guía" value={filtros.estados.length === 1 ? filtros.estados[0] : ""} onChange={(e) => poner("estados", e.target.value ? [e.target.value] : [])} className={MINI}>
+          <option value="">{filtros.estados.length > 1 ? `${filtros.estados.length} estados` : "Todos"}</option>{estados.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </th>
+      <th>
+        <select aria-label="Filtrar por liquidación en wallet" value={filtros.wallet} onChange={(e) => poner("wallet", e.target.value as Filtros["wallet"])} className={MINI}>
+          <option value="">Todas</option><option value="si">Liquidada</option><option value="no">Sin liquidar</option><option value="na">No pasa por la wallet</option>
+        </select>
+      </th>
+      <th>
+        <input type="number" min={0} aria-label="Total desde" placeholder="Desde" value={filtros.min} onChange={(e) => poner("min", e.target.value)} className={MINI} />
+        <input type="number" min={0} aria-label="Total hasta" placeholder="Hasta" value={filtros.max} onChange={(e) => poner("max", e.target.value)} className={`${MINI} mt-1`} />
+      </th>
+      <th>
+        <select aria-label="Filtrar por medio de pago" value={grupo} onChange={(e) => onGrupo(e.target.value)} className={MINI}>
+          <option value="">Todos</option>{grupos.map((g) => <option key={g.clave} value={g.clave}>{g.nombre}</option>)}
+        </select>
+      </th>
+      <th>
+        <select aria-label="Filtrar por comprobante de ingreso" value={filtros.comprobante} onChange={(e) => poner("comprobante", e.target.value as Filtros["comprobante"])} className={MINI}>
+          <option value="">Todos</option><option value="con">Con comprobante</option><option value="sin">Sin comprobante</option><option value="individual">Individual</option><option value="agrupado">Agrupado</option>
+        </select>
+      </th>
+    </tr>
+  );
+}
+
 function Cabecera() {
   return (
     <div className="pt-8 mb-5">
@@ -318,6 +391,7 @@ function FilaVenta({ f, grupo, res, marcada, ocupado, onMarcar, onMover }: { f: 
       <td className="font-semibold">{tipoVenta(f.t)} {f.numero}</td>
       <td>{f.cliente}</td>
       <td>{f.guia ?? <span className="text-muted">{f.tiene_guia ? "sin número" : "sin guía"}</span>}</td>
+      <td className="text-xs">{f.transportadora || <span className="text-muted">—</span>}</td>
       <td className="text-xs text-muted">{f.estado_guia ?? "—"}</td>
       <td className="text-xs"><span className={f.liquidada === true ? "font-semibold text-green" : f.liquidada === false ? "font-semibold text-amber" : "text-muted"}>{textoWallet(f)}</span></td>
       <td className="text-right">{dinero(f.total, f.divisa)}</td>

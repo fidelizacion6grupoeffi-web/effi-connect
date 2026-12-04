@@ -106,6 +106,7 @@ function venta(t: number, r: Json) {
     clave_guia: r.id_guia_transporte != null ? `${r.sucursal_guia_transporte}-${r.id_guia_transporte}` : null,
     // Liquidación de la guía en la wallet de Effi: se llena con la guía (ver `conGuia`). null = no se sabe o no aplica.
     liquidada: null as boolean | null, liquidacion: '', recaudo: 0,
+    transportadora: '',
     forma: (Array.isArray(r.lista_formas_pago) ? r.lista_formas_pago : []).map((f: Json) => String(f.tipo_forma_pago ?? ''))[0] ?? '',
     medios: medios(r.lista_medios_pago),
   };
@@ -119,6 +120,7 @@ function conGuia(v: ReturnType<typeof venta>, g: Json | undefined) {
   v.tiene_guia = true;
   v.guia = v.guia ?? (g.guia ? String(g.guia) : null);
   v.estado_guia = v.estado_guia ?? texto(g.estado_efficommerce) ?? texto(g.estado);
+  v.transportadora = String(g.nombre_transportadora_efficommerce ?? g.nombre_transportadora ?? '').trim();
   v.recaudo = marca(g.recaudo) ? num(g.valor_recaudo) : 0;
   // Solo las guías de transportadoras Effi pasan por la wallet.
   if (g.transportadora_efficommerce != null || g.liquidacion_efficommerce != null) {

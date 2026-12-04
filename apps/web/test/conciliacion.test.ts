@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { conMarcas, textoWallet, POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
+import { crearXlsx } from '../src/lib/xlsx';
+import { filasExcel, SIN_TRANSPORTADORA, conMarcas, textoWallet, POR_COBRAR, SIN_ESTADO, SIN_FILTROS, SIN_MEDIO, agrupar, conciliar, enGrupo, filtrar, filtrosActivos, opciones, ordenar, type Ingreso, type Venta } from '../src/lib/conciliacion';
 
 const venta = (id: string, extra: Partial<Venta> = {}): Venta => ({
   t: 4, sucursal: '1', id, numero: id, fecha: '2026-11-10', cliente: 'Cliente de ejemplo', total: 100, pdte: 0, divisa: 'COP',
@@ -135,5 +136,34 @@ describe('conciliado y sin conciliar', () => {
     expect(ids(marcadas, 'si')).toEqual(['1', '3']);
     expect(ids(marcadas, 'no')).toEqual(['2', '4', '5']);
     expect(filtrosActivos({ ...SIN_FILTROS, conc: 'no' })).toBe(0);
+  });
+});
+
+describe('filtros del encabezado y Excel', () => {
+  const v = (id: string, extra: Partial<Venta>): Venta => ({ t: 4, sucursal: '1', id, numero: id, fecha: '2026-11-10', cliente: 'Ana', total: 100, pdte: 100, divisa: 'COP', facturada: false, guia: null, tiene_guia: false, estado_guia: null, forma: '', medios: [], ...extra });
+  const { filas } = conciliar([
+    v('1', { cliente: 'José Pérez', guia: 'G100', tiene_guia: true, transportadora: 'Envía' }),
+    v('2', { cliente: 'Ana Rojas', guia: 'G200', tiene_guia: true, transportadora: 'Coordinadora' }),
+    v('3', { cliente: 'Ana Gómez' }),
+  ], []);
+  it('filtra por transportadora, cliente, número de venta y de guía', () => {
+    expect(filtrar(filas, { ...SIN_FILTROS, transportadora: 'Envía' }).map((f) => f.id)).toEqual(['1']);
+    expect(filtrar(filas, { ...SIN_FILTROS, transportadora: SIN_TRANSPORTADORA }).map((f) => f.id)).toEqual(['3']);
+    expect(filtrar(filas, { ...SIN_FILTROS, cliente: 'jose perez' }).map((f) => f.id)).toEqual(['1']);
+    expect(filtrar(filas, { ...SIN_FILTROS, cliente: 'ana' }).map((f) => f.id).sort()).toEqual(['2', '3']);
+    expect(filtrar(filas, { ...SIN_FILTROS, guiaq: 'g2' }).map((f) => f.id)).toEqual(['2']);
+    expect(filtrar(filas, { ...SIN_FILTROS, venta: 'remisión 3' }).map((f) => f.id)).toEqual(['3']);
+  });
+  it('el Excel trae títulos, una fila por venta y es un archivo .xlsx válido', () => {
+    const hoja = filasExcel(filas);
+    expect(hoja).toHaveLength(4);
+    expect(hoja[0]).toContain('Transportadora');
+    expect(hoja.find((r) => r[4] === '1')![7]).toBe('Envía');
+    const x = crearXlsx([['A & <b>', 'Total'], ['José', 1234.5]], 'Conciliación');
+    expect([x[0], x[1], x[2], x[3]]).toEqual([0x50, 0x4b, 3, 4]); // firma ZIP
+    const texto = new TextDecoder().decode(x);
+    expect(texto).toContain('A &amp; &lt;b&gt;');
+    expect(texto).toContain('<c r="B2"><v>1234.5</v></c>');
+    expect(texto).toContain('xl/worksheets/sheet1.xml');
   });
 });

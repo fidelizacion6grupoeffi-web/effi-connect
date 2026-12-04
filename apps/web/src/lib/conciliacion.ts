@@ -4,7 +4,7 @@
 export type Medio = { id: string; nombre: string; valor: number };
 export type Venta = {
   t: number; sucursal: string; id: string; numero: string; fecha: string; cliente: string; total: number; pdte: number; divisa: string;
-  sucursal_nombre?: string; ciudad?: string; vendedor?: string;
+  sucursal_nombre?: string; ciudad?: string; vendedor?: string; transportadora?: string;
   liquidada?: boolean | null; liquidacion?: string; recaudo?: number; // guía liquidada en la wallet de Effi (null = no aplica o no se sabe)
   facturada: boolean; guia: string | null; tiene_guia: boolean; estado_guia: string | null; forma: string; medios: Medio[];
 };
@@ -95,20 +95,28 @@ export type Filtros = {
   saldo: "" | "con" | "sin";
   wallet: "" | "si" | "no" | "na"; // liquidada en la wallet · sin liquidar · no pasa por la wallet
   forma: string; sucursal: string; ciudad: string; vendedor: string;
+  cliente: string; venta: string; guiaq: string; // texto en la columna Cliente, Venta y Guía
+  transportadora: string; // nombre exacto, o SIN_TRANSPORTADORA
   desde: string; hasta: string; // fecha de la venta, dentro de lo consultado
   min: string; max: string; // total de la venta
 };
-export const SIN_FILTROS: Filtros = { conc: "", pago: "", q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", wallet: "", forma: "", sucursal: "", ciudad: "", vendedor: "", desde: "", hasta: "", min: "", max: "" };
+export const SIN_FILTROS: Filtros = { conc: "", pago: "", q: "", tipo: "", guia: "", estados: [], comprobante: "", saldo: "", wallet: "", forma: "", sucursal: "", ciudad: "", vendedor: "", cliente: "", venta: "", guiaq: "", transportadora: "", desde: "", hasta: "", min: "", max: "" };
 export const SIN_ESTADO = "Sin estado";
+export const SIN_TRANSPORTADORA = "Sin transportadora";
 export const textoWallet = (f: Pick<Venta, "liquidada" | "liquidacion">) => f.liquidada === true ? `Liquidada${f.liquidacion ? ` · ${f.liquidacion}` : ""}` : f.liquidada === false ? "Sin liquidar" : "—";
 const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function filtrar(filas: Fila[], x: Filtros): Fila[] {
+  const cli = plano(x.cliente.trim()), ven = plano(x.venta.trim()), gq = plano(x.guiaq.trim());
   const q = plano(x.q.trim()), min = x.min === "" ? null : Number(x.min), max = x.max === "" ? null : Number(x.max);
   return filas.filter((f) => {
     if (x.conc && (x.conc === "si") !== esConciliada(f)) return false;
     if (x.pago && f.conc !== x.pago) return false;
-    if (q && !plano(`${f.cliente} ${tipoVenta(f.t)} ${f.numero} ${f.guia ?? ""} ${f.comprobantes.map((c) => c.numero).join(" ")}`).includes(q)) return false;
+    if (q && !plano(`${f.cliente} ${tipoVenta(f.t)} ${f.numero} ${f.guia ?? ""} ${f.transportadora ?? ""} ${f.comprobantes.map((c) => c.numero).join(" ")}`).includes(q)) return false;
+    if (cli && !plano(f.cliente).includes(cli)) return false;
+    if (ven && !plano(`${tipoVenta(f.t)} ${f.numero}`).includes(ven)) return false;
+    if (gq && !plano(f.guia ?? "").includes(gq)) return false;
+    if (x.transportadora && (f.transportadora || SIN_TRANSPORTADORA) !== x.transportadora) return false;
     if (x.tipo && String(f.t) !== x.tipo) return false;
     if (x.guia && (x.guia === "con") !== f.tiene_guia) return false;
     if (x.estados.length && !x.estados.includes(f.estado_guia ?? SIN_ESTADO)) return false;
@@ -151,4 +159,16 @@ export const enGrupo = (f: Fila, grupo: string) => f.partes.find((p) => p.grupo 
 export function dinero(n: number, divisa: string): string {
   try { return new Intl.NumberFormat("es-CO", { style: "currency", currency: divisa || "COP", maximumFractionDigits: 0 }).format(n); }
   catch { return `${Math.round(n).toLocaleString("es-CO")} ${divisa}`; }
+}
+
+/** La lista tal como se ve, lista para Excel: la primera fila son los títulos. */
+export function filasExcel(lista: Fila[]): (string | number)[][] {
+  return [
+    ["Fecha", "Conciliación", "Pago en Effi", "Tipo", "Número", "Cliente", "Guía", "Transportadora", "Estado de la guía", "Liquidada en wallet", "Total", "Saldo por cobrar", "Medio de pago", "Comprobante de ingreso", "Forma de pago", "Sucursal", "Ciudad", "Vendedor", "Divisa"],
+    ...lista.map((f) => [
+      f.fecha, f.marcada ? "Conciliada" : "Sin conciliar", TEXTO_CONC[f.conc], tipoVenta(f.t), f.numero, f.cliente, f.guia ?? "", f.transportadora ?? "", f.estado_guia ?? "", textoWallet(f),
+      Math.round(f.total * 100) / 100, Math.round(f.pdte * 100) / 100, f.partes.map((p) => p.nombre).join(" + "),
+      f.comprobantes.map((c) => `${c.numero} (${c.individual ? "individual" : "agrupado"})`).join(", "), f.forma, f.sucursal_nombre ?? "", f.ciudad ?? "", f.vendedor ?? "", f.divisa,
+    ]),
+  ];
 }
