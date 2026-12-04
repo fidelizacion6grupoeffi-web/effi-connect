@@ -216,6 +216,8 @@ export function Pedidos({ cuentas }: { cuentas: { slug: string; nombre: string }
 }
 
 function FilaPedido({ f, abierta, onAbrir, opciones, res, onElegir }: { f: Fila; abierta: boolean; onAbrir: () => void; opciones: Opcion[] | null; res?: Resultado; onElegir: (o: Opcion) => void }) {
+  const [todas, setTodas] = useState(false);
+  const visibles = opciones && !todas ? opciones.slice(0, 3) : opciones;
   const primero = f.productos[0];
   const mas = f.productos.length - 1;
   return (
@@ -242,12 +244,13 @@ function FilaPedido({ f, abierta, onAbrir, opciones, res, onElegir }: { f: Fila;
           {res?.ok ? <span className="font-semibold text-green">{res.mensaje}{res.flete != null ? ` · flete ${dinero(res.flete, f.divisa)}` : ""}</span>
             : opciones ? (
               <span className="flex max-w-[22rem] flex-wrap gap-1">
-                {opciones.map((o) => (
+                {(visibles ?? []).map((o) => (
                   <button key={o.t.id} onClick={() => onElegir(o)} title={`${detalleOpcion(o)}. Clic para crear la guía.`}
                     className="whitespace-nowrap rounded-md border border-line bg-panel px-2 py-1 font-semibold hover:border-blue">
-                    {o.t.nombre.split(/[|(]/)[0]!.trim().slice(0, 22)} <span className="font-normal text-muted">{o.flete != null ? `${o.base === "general" ? "~" : ""}${dinero(o.flete, f.divisa)}` : "sin valor"}</span>
+                    {o.t.nombre.split("|")[0]!.trim().slice(0, 28)} <span className="font-normal text-muted">{o.flete != null ? `${o.base === "general" ? "~" : ""}${dinero(o.flete, f.divisa)}` : "sin valor"}</span>
                   </button>
                 ))}
+                {opciones.length > 3 && <button onClick={() => setTodas(!todas)} className="px-1 py-1 text-blue-2 hover:underline">{todas ? "Ver menos" : `+${opciones.length - 3} más`}</button>}
                 {!opciones.length && <span className="text-muted">Sin transportadoras</span>}
                 {res && <span className="basis-full font-semibold text-red !whitespace-normal">{res.mensaje}</span>}
               </span>
