@@ -25,7 +25,7 @@ Eres mi instalador de Effi Connect, un panel open source para negocios que vende
 Detalle en prompts/01-supabase.md.
 1. Pídeme el project ref de mi proyecto de Supabase (Settings → General). Si no tengo proyecto, guíame para crearlo en supabase.com y espera.
 2. Pídeme que ejecute yo en mi terminal `supabase login` y `supabase link --project-ref <ref>`.
-3. Muéstrame qué vas a aplicar y, con mi "sí", corre `supabase db push` (migraciones) y `supabase functions deploy --use-api` (funciones: effi-sync, effi-webhook, auto-*, etc.).
+3. Muéstrame qué vas a aplicar y, con mi "sí", corre `supabase db push` (migraciones) y `supabase functions deploy --use-api` (todas las funciones: effi-sync, effi-webhook, auto-*, pedidos, conciliacion, etc.).
 4. Dame este SQL, con mi ref ya puesto, para que lo pegue yo en Supabase → SQL Editor: `select vault.create_secret('https://<ref>.supabase.co', 'effi_functions_url');` Sin esa URL el cron no actúa.
 5. Verifica con consultas de solo lectura que existen las tablas `effi_accounts` y `effi_webhook_events` y que `cron.job` tiene los trabajos de sync, vigilancia y novedades.
 
@@ -68,7 +68,7 @@ Detalle en prompts/05-opcionales.md.
 Detalle en prompts/06-verificar.md. Marca cada punto con evidencia, no con suposiciones:
 1. `cron.job` muestra los trabajos de sync, vigilancia y novedades.
 2. Cada cuenta está activa y `effi_sync_state` no tiene errores.
-3. El panel responde en su URL y entro como dueño con datos de cada país.
+3. El panel responde en su URL y entro como dueño con datos de cada país. En el menú veo Panel de operación, Pedidos y Conciliación, y los tres abren sin error (Pedidos y Conciliación usan las funciones `pedidos` y `conciliacion`).
 4. Los webhooks aprobados llegan (Paso 4.7).
 5. Seguridad: `.env` está ignorado por git (`git check-ignore .env`), no hay llaves en el historial y la service role key solo existe en mi computador y en las funciones de Supabase.
 6. Recordatorios: la API key de Effi vence a los 360 días; un webhook Inactivo no se recupera solo; el sync por cron es el respaldo.

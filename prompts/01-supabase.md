@@ -9,7 +9,7 @@ Objetivo: dejar el proyecto de Supabase con el esquema de Effi Connect, las func
 4. Pídeme que ejecute yo `supabase login` y `supabase link --project-ref <ref>` en mi terminal.
 5. Muéstrame qué vas a aplicar y, con mi aprobación:
    - `supabase db push` (aplica todas las migraciones)
-   - `supabase functions deploy --use-api` (despliega `effi-sync`, `effi-webhook`, `auto-*`, etc.)
+   - `supabase functions deploy --use-api` (despliega todas: `effi-sync`, `effi-webhook`, `auto-*`, `pedidos`, `conciliacion`, etc.)
 6. Guarda la URL de funciones en Vault. Dame **este SQL** para pegarlo yo en Supabase → SQL Editor, con el ref ya puesto:
    `select vault.create_secret('https://<ref>.supabase.co', 'effi_functions_url');`
    (Sin esa URL, el cron no actúa.)
