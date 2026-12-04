@@ -47,7 +47,7 @@ export type Fila = Pedido & { clave: string; etapa: Etapa; pago: Pago; documento
 export const SIN_TRANSPORTADORA = "Sin transportadora";
 export function preparar(pedidos: Pedido[]): Fila[] {
   return pedidos.map((p) => ({
-    ...p, clave: `${p.tipo}-${p.sucursal}-${p.id}`, etapa: etapa(p), pago: pago(p),
+    ...p, telefono: [...new Set(p.telefono.split(/[|,;/]/).map((t) => t.trim()).filter(Boolean))].join(" · "), clave: `${p.tipo}-${p.sucursal}-${p.id}`, etapa: etapa(p), pago: pago(p),
     documento: `${p.tipo === "orden" ? "Orden" : "Remisión"} ${p.numero}`,
     contenido: p.productos.map((x) => `${x.cantidad} × ${x.nombre}`).join(", "),
   })).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero, "es", { numeric: true }));

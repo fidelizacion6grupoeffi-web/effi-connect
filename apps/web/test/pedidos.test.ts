@@ -32,6 +32,7 @@ describe('pedidos', () => {
     expect(filas.map((f) => [f.id, f.etapa]).sort()).toEqual([['1', 'remisionar'], ['2', 'remisionar'], ['3', 'guia'], ['4', 'transito'], ['5', 'finalizada']]);
     expect([de('1').pago, de('2').pago, de('3').pago, de('4').pago]).toEqual(['Paga al recibir', 'Ya pagó', 'Paga al recibir', 'Ya pagó']);
     expect(de('1').documento).toBe('Orden 1');
+    expect(preparar([p('9', { telefono: '300|300|301' })])[0]!.telefono).toBe('300 · 301');
     expect(de('3').contenido).toBe('2 × Crema');
     expect(contar(filas)).toEqual({ remisionar: 2, guia: 1, generada: 0, transito: 1, novedad: 0, finalizada: 1 });
   });
