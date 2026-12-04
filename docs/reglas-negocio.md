@@ -97,3 +97,9 @@ Pantalla `/operacion` (módulo Datos). Reúne en un solo lugar lo que ya calcula
 - **Dinero en la calle** = recaudo de guías entregadas que el wallet todavía no paga + recaudo de guías abiertas (pendiente, tránsito, novedad, oficina). Solo guías con recaudo.
 - **Por producto**: el contenido de la guía (`2 * Producto A. 1 * Producto B.`) se separa por producto. El dinero de la guía se reparte **por unidades**. Utilidad = recaudo del wallet − costo − flete − flete de devolución − fulfillment. Una guía sin el formato `N * nombre` cuenta como un producto con su contenido completo.
 - Efectividad, transportadoras, estancadas (más de 5 días sin cambio) y utilidad neta usan las funciones existentes (`kpi_resumen`, `kpi_transportadoras`, `kpi_estancadas`, `kpi_utilidad`).
+
+Informes (`operacion_informes`, pestañas del Panel de operación):
+
+- **Ciudades**: departamento → ciudad → transportadora. Mejores y peores ciudades solo con 5 o más guías cerradas.
+- **Fletes y devoluciones**: lo cobrado en el wallet por envío, devolución y fulfillment, por transportadora. Costo logístico = suma de los tres; se compara contra el recaudo pagado.
+- **Productos por ciudad**: guías y unidades de cada producto en cada ciudad, con su efectividad.

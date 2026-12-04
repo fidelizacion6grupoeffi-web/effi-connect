@@ -5,6 +5,7 @@ import { dias, dinero, entero, fechaHora, pct } from "@/lib/formato";
 import { infoCuenta, semaforoDevolucion, semaforoEfectividad } from "@/lib/paises";
 import { Encabezado } from "@/components/encabezado";
 import { Chip, Kpi, Panel, TablaScroll, Vacio } from "@/components/ui";
+import { PestanasOperacion } from "@/components/operacion";
 
 type Resumen = {
   guias: number; entregadas: number; devoluciones: number; en_transito: number; novedad: number; en_oficina: number;
@@ -58,6 +59,7 @@ export default async function OperacionPage({ searchParams }: PageProps<"/operac
         subtitulo={`${pais.bandera} ${pais.nombre} · montos en ${pais.divisa}. Guías vigentes creadas en el periodo con su estado actual; el dinero sale del wallet de Effi.`}
         f={f}
       />
+      <PestanasOperacion activa="/operacion" f={f} />
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <Kpi

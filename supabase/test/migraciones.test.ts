@@ -872,6 +872,13 @@ describe('migraciones de Supabase', () => {
     expect(Number(crema.utilidad)).toBe(32000); // (90000 − 30000 − 12000) × 2/3
     expect([gel.guias, Number(gel.unidades)]).toEqual([2, 2]);
     expect(Number(gel.utilidad)).toBe(16000);
+    const inf = (await como(dueno, () => db.query<{ i: { ciudades: { guias: number }[]; fletes: { transp: string; flete: number; n_flete: number }[]; prod_ciudad: { producto: string; guias: number; unidades: number }[] } }>(
+      `select public.operacion_informes('T_OPE', '2026-03-01', '2026-03-31') i`))).rows[0]!.i;
+    expect(inf.ciudades).toHaveLength(1);
+    expect(inf.ciudades[0]!.guias).toBe(3);
+    expect([Number(inf.fletes[0]!.flete), inf.fletes[0]!.n_flete]).toEqual([12000, 1]);
+    expect(inf.prod_ciudad.map((x) => [x.producto, x.guias, Number(x.unidades)]).sort()).toEqual([['Crema A', 2, 3], ['Gel B', 2, 2]]);
+    expect((await como(otro, () => db.query<{ n: number }>(`select jsonb_array_length(public.operacion_informes('T_OPE', '2026-03-01', '2026-03-31') -> 'ciudades') n`))).rows[0]!.n).toBe(0);
     const ajeno = (await como(otro, q)).rows[0]!.p;
     expect(ajeno.productos).toHaveLength(0);
     expect(Number(ajeno.calle!.total)).toBe(0);
