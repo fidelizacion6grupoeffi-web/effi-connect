@@ -883,4 +883,14 @@ describe('migraciones de Supabase', () => {
     expect(ajeno.productos).toHaveLength(0);
     expect(Number(ajeno.calle!.total)).toBe(0);
   });
+  it('pedidos: la bitácora la escribe el servidor y solo la ve el dueño', async () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const otro = '00000000-0000-0000-0000-000000000002';
+    const cuenta = (await db.query<{ slug: string }>(`select slug from public.effi_accounts limit 1`)).rows[0]!.slug;
+    await db.query(`select public.ped_registrar($1, 'dueno@example.com', 'remision', 1, 7, 'Envía', true, 'Guía creada 123', '{}'::jsonb)`, [cuenta]);
+    const ver = () => db.query(`select mensaje from public.ped_registro`);
+    expect((await como(dueno, ver)).rows).toHaveLength(1);
+    expect((await como(otro, ver)).rows).toHaveLength(0);
+    await expect(como(dueno, () => db.query(`select public.ped_registrar($1, null, 'remision', 1, 1, null, true, null, null)`, [cuenta]))).rejects.toThrow(/permission denied/);
+  });
 });

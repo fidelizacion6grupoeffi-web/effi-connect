@@ -106,9 +106,10 @@ Informes (`operacion_informes`, pestañas del Panel de operación):
 
 ## 10. Pedidos
 
-Pantalla `/pedidos` (solo el dueño). Lee Effi en vivo con la función `pedidos` y **no crea ni cambia nada**.
+Pantalla `/pedidos` (solo el dueño). Lee Effi en vivo con la función `pedidos`.
 
 - **Por remisionar**: órdenes de venta vigentes sin remisión ni factura. **Por guía**: remisiones vigentes sin guía. Las dos juntas son «Por enviar».
 - Con guía, la etapa sale del estado de la guía: generada · en tránsito (camino, reparto, oficina) · novedad · finalizada (entregada, devuelta, indemnizada).
 - **Pago**: manda el estado del pago en la tienda en línea (`transaction_status`: success = ya pagó). Si no hay, una remisión con saldo «paga al recibir» y sin saldo «ya pagó»; una orden se guía por su forma de pago.
-- Cotizar fletes y crear remisiones o guías no hace parte de esta pantalla.
+- **Cotizar**: sin tablas de tarifas. Las transportadoras, su servicio, forma de pago y remitente se toman de las guías vigentes de la misma cuenta (últimos 60 días, lo más frecuente). El flete es la mediana de lo cobrado en sus guías a esa ciudad; si no hay guías a esa ciudad, la mediana de todas sus guías con esa transportadora, marcada como aproximada («~»).
+- **Crear**: una orden → remisión (`action 3`, con artículos, precios, dirección y formas de pago de la misma orden) y luego guía; una remisión → guía. 1 paquete, peso que diga el usuario (1 kg por defecto), contenido y valor declarado copiados del documento. El pedido se vuelve a leer en Effi antes de crear; llaves `ec-rv-<sucursal>-<id>` y `ec-gt-<sucursal>-<id>[-intento]`. Si la transportadora rechaza la guía (queda anulada), se muestra su motivo. Todo queda en `ped_registro`.

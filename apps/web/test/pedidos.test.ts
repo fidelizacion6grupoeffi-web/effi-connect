@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cotizar, detalleOpcion, type Cotizador } from '../src/lib/pedidos';
 import { SIN_FILTROS, SIN_TRANSPORTADORA, contar, etapaDeEstado, filasExcel, filtrar, filtrosActivos, preparar, type Pedido } from '../src/lib/pedidos';
 
 const p = (id: string, extra: Partial<Pedido>): Pedido => ({
@@ -56,5 +57,19 @@ describe('pedidos', () => {
     expect(hoja).toHaveLength(6);
     expect(hoja[0]![1]).toBe('Documento');
     expect(hoja.find((r) => r[1] === 'Remisión 4')![15]).toBe('Envía');
+  });
+  it('cotiza con el historial de la cuenta: primero la ciudad, luego el general, y ordena por valor', () => {
+    const t = (id: number, nombre: string, flete: number | null, guias = 10) => ({ id, nombre, t_servicio: 1, t_forma_pago: 1, remitente: 1, guias, flete, entregadas: 8, devueltas: 2 });
+    const c: Cotizador = {
+      transportadoras: [t(1, 'Envía', 12000), t(2, 'Inter', 9000), t(3, 'Propia', null)],
+      rutas: { '1|500': { n: 4, flete: 8000, entregadas: 3, devueltas: 1 }, '2|999': { n: 2, flete: 5000, entregadas: 2, devueltas: 0 } },
+    };
+    const o = cotizar(c, '500');
+    expect(o.map((x) => [x.t.nombre, x.flete, x.base])).toEqual([['Envía', 8000, 'ciudad'], ['Inter', 9000, 'general'], ['Propia', null, 'sin']]);
+    expect(o[0]!.efectividad).toBe(0.75);
+    expect(detalleOpcion(o[0]!)).toContain('4 guías tuyas a esta ciudad');
+    expect(detalleOpcion(o[1]!)).toContain('Aproximado');
+    expect(cotizar(c, undefined).map((x) => x.base)).toEqual(['general', 'general', 'sin']);
+    expect(cotizar(null, '500')).toEqual([]);
   });
 });

@@ -1,11 +1,12 @@
 // Pedidos (funciones puras, con pruebas en apps/web/test/pedidos.test.ts). Fuente de verdad: docs/reglas-negocio.md,
-// sección 10. Los datos llegan de la función `pedidos` (Effi en vivo). Solo consulta: aquí no se crea nada en Effi.
+// sección 10. Los datos llegan de la función `pedidos` (Effi en vivo). La cotización sale del historial de guías de la misma cuenta.
 
 export type Producto = { nombre: string; cantidad: number };
 export type Pedido = {
   tipo: "orden" | "remision"; sucursal: string; id: string; numero: string; fecha: string;
   cliente: string; telefono: string; ciudad: string; depto: string; direccion: string;
   total: number; pdte: number; divisa: string; forma: string; pago_tienda: string; canal: string; vendedor: string; observacion: string;
+  ciudad_id?: string; dir_completa?: boolean;
   productos: Producto[]; tiene_guia: boolean; guia: string | null; transportadora: string; estado_guia: string | null; recaudo: number;
 };
 
@@ -106,3 +107,30 @@ export function dinero(n: number, divisa: string): string {
   try { return new Intl.NumberFormat("es-CO", { style: "currency", currency: divisa || "COP", maximumFractionDigits: 0 }).format(n); }
   catch { return `${Math.round(n).toLocaleString("es-CO")} ${divisa}`; }
 }
+
+/* ---------- cotizador: lo que la cuenta ya ha pagado con cada transportadora ---------- */
+export type Transp = {
+  id: number; nombre: string; t_servicio: number | null; t_forma_pago: number; remitente: number; alto?: number; ancho?: number; largo?: number;
+  guias: number; flete: number | null; entregadas: number; devueltas: number;
+};
+type Ruta = { n: number; flete: number | null; entregadas: number; devueltas: number };
+export type Cotizador = { transportadoras: Transp[]; rutas: Record<string, Ruta> };
+// base: de dónde sale el valor. "ciudad" = guías de la cuenta a esa misma ciudad · "general" = todas las guías de la
+// cuenta con esa transportadora (no hay historial a esa ciudad) · "sin" = la transportadora no trae flete en sus guías.
+export type Opcion = { t: Transp; flete: number | null; base: "ciudad" | "general" | "sin"; n: number; efectividad: number | null };
+const efect = (e: number, d: number) => (e + d ? e / (e + d) : null);
+
+/** Opciones de envío para una ciudad, de la más barata a la más cara; las que no tienen valor van al final. */
+export function cotizar(c: Cotizador | null | undefined, ciudadId: string | undefined): Opcion[] {
+  if (!c) return [];
+  return c.transportadoras.map((t): Opcion => {
+    const r = ciudadId ? c.rutas[`${t.id}|${ciudadId}`] : undefined;
+    if (r && r.flete != null) return { t, flete: r.flete, base: "ciudad", n: r.n, efectividad: efect(r.entregadas, r.devueltas) };
+    if (t.flete != null) return { t, flete: t.flete, base: "general", n: t.guias, efectividad: efect(t.entregadas, t.devueltas) };
+    return { t, flete: null, base: "sin", n: r?.n ?? t.guias, efectividad: efect(r?.entregadas ?? t.entregadas, r?.devueltas ?? t.devueltas) };
+  }).sort((a, b) => (a.flete == null ? 1 : 0) - (b.flete == null ? 1 : 0) || (a.flete ?? 0) - (b.flete ?? 0) || (a.base === "ciudad" ? 0 : 1) - (b.base === "ciudad" ? 0 : 1) || b.n - a.n);
+}
+export const detalleOpcion = (o: Opcion) =>
+  o.base === "ciudad" ? `Valor del medio de ${o.n} ${o.n === 1 ? "guía tuya" : "guías tuyas"} a esta ciudad`
+  : o.base === "general" ? `Aproximado: valor del medio de tus ${o.n} guías con esta transportadora (no tienes guías a esta ciudad)`
+  : "Tus guías con esta transportadora no traen el valor del flete: Effi lo define al crear la guía";
