@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, KeyRound, Pause, Pencil, Play, Plus, Radio } from "lucide-react";
+import { Check, Copy, KeyRound, Pause, Pencil, Play, Plus, Radio, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { entero, haceCuanto } from "@/lib/formato";
 import { infoCuenta } from "@/lib/paises";
@@ -271,7 +271,7 @@ function estadoDe(c: Cuenta): { texto: string; color: string } {
 }
 
 function TarjetaCuenta({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: string; onCambio: () => void }) {
-  const [panel, setPanel] = useState<"nada" | "key" | "avisos">("nada");
+  const [panel, setPanel] = useState<"nada" | "key" | "avisos" | "eliminar">("nada");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const estado = estadoDe(c);
@@ -310,12 +310,46 @@ function TarjetaCuenta({ c, supabaseUrl, onCambio }: { c: Cuenta; supabaseUrl: s
           <button onClick={() => activar(!c.activa)} disabled={ocupado} className={BOTON}>
             {c.activa ? <><Pause size={14} /> Pausar</> : <><Play size={14} /> Reactivar</>}
           </button>
+          <button onClick={() => setPanel(panel === "eliminar" ? "nada" : "eliminar")} className={`${BOTON} text-red`}><Trash2 size={14} /> Eliminar</button>
         </div>
       </div>
       {error && <p className="mt-2 text-sm text-red">{error}</p>}
       {panel === "key" && <CambiarKey c={c} onListo={() => { setPanel("nada"); onCambio(); }} />}
       {panel === "avisos" && <Avisos c={c} supabaseUrl={supabaseUrl} onCambio={onCambio} />}
+      {panel === "eliminar" && <EliminarCuenta c={c} onCancelar={() => setPanel("nada")} onListo={onCambio} />}
     </div>
+  );
+}
+
+function EliminarCuenta({ c, onCancelar, onListo }: { c: Cuenta; onCancelar: () => void; onListo: () => void }) {
+  const [texto, setTexto] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function eliminar(e: React.FormEvent) {
+    e.preventDefault();
+    setOcupado(true); setError(null);
+    const { error } = await createClient().rpc("app_config_eliminar_cuenta", { p_slug: c.slug, p_confirmar: texto.trim() });
+    setOcupado(false);
+    if (error) setError(error.message); else onListo();
+  }
+
+  return (
+    <form onSubmit={eliminar} className="mt-3 rounded-xl border border-red/40 bg-red/5 p-3 text-sm">
+      <p className="font-semibold">Eliminar {c.nombre}</p>
+      <p className="mt-1 text-muted">
+        Se borra la cuenta del panel con todo lo que trajo de Effi ({entero(c.guias)} guías, wallet, novedades, avisos y permisos) y sus llaves guardadas.
+        En Effi no se toca nada. No se puede deshacer; si solo quieres que deje de actualizarse, usa Pausar.
+      </p>
+      <label className="mt-3 grid gap-1 text-xs text-muted">Para confirmar, escribe <span className="font-mono text-text">{c.slug}</span>
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} autoComplete="off" spellCheck={false} className="w-64 max-w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 font-mono text-sm text-text outline-none focus:border-red" />
+      </label>
+      {error && <p className="mt-2 text-red">{error}</p>}
+      <div className="mt-3 flex gap-2">
+        <button type="submit" disabled={ocupado || texto.trim() !== c.slug} className="rounded-lg bg-red px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{ocupado ? "Eliminando…" : "Eliminar cuenta"}</button>
+        <button type="button" onClick={onCancelar} disabled={ocupado} className={BOTON}>Cancelar</button>
+      </div>
+    </form>
   );
 }
 

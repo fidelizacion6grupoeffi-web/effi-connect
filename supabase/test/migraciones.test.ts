@@ -671,6 +671,29 @@ describe('migraciones de Supabase', () => {
       await expect(como(dueno, () => db.query(`select public.app_config_activar_cuenta('NO_EXISTE_CO', true)`))).rejects.toThrow(/desconocida/);
     });
 
+    it('elimina una cuenta con sus datos y llaves; solo el dueño y con el código escrito', async () => {
+      await db.exec(`
+        insert into public.effi_accounts (slug, nombre, tipo, pais, divisa, empresa_id) values ('BORRAR_CO', 'Para borrar', 'tienda', 'CO', 'COP', 77);
+        insert into public.effi_guias (cuenta, empresa, sucursal, id, guia) values ('BORRAR_CO', 77, 1, 1, 'B1'), ('BORRAR_CO', 77, 1, 2, 'B2');
+        insert into public.effi_wallet (cuenta, id, t_movimiento, valor) values ('BORRAR_CO', 1, 1, 100);
+        select vault.create_secret('llave-de-prueba', 'effi_api_key_BORRAR_CO');
+      `);
+      const borrar = (conf: string) => db.query<{ r: { filas: number } }>(`select public.app_config_eliminar_cuenta('BORRAR_CO', $1) r`, [conf]);
+      await expect(como('00000000-0000-0000-0000-000000000002', () => borrar('BORRAR_CO'))).rejects.toThrow(/Solo el dueño/);
+      await expect(como(dueno, () => borrar('otra cosa'))).rejects.toThrow(/escribe el código/);
+      await expect(como(dueno, () => db.query(`select public.app_config_eliminar_cuenta('NO_EXISTE_CO', 'NO_EXISTE_CO')`))).rejects.toThrow(/desconocida/);
+      const antes = (await db.query<{ n: number }>(`select count(*)::int n from public.effi_guias where cuenta <> 'BORRAR_CO'`)).rows[0]!.n;
+      const r = await como(dueno, () => borrar('BORRAR_CO'));
+      expect(Number(r.rows[0]!.r.filas)).toBeGreaterThanOrEqual(3);
+      const q = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0]!.n;
+      expect(await q(`select count(*)::int n from public.effi_accounts where slug = 'BORRAR_CO'`)).toBe(0);
+      expect(await q(`select count(*)::int n from public.effi_guias where cuenta = 'BORRAR_CO'`)).toBe(0);
+      expect(await q(`select count(*)::int n from public.effi_wallet where cuenta = 'BORRAR_CO'`)).toBe(0);
+      expect(await q(`select count(*)::int n from vault.secrets where name = 'effi_api_key_BORRAR_CO'`)).toBe(0);
+      expect(await q(`select count(*)::int n from public.effi_guias where cuenta <> 'BORRAR_CO'`)).toBe(antes);
+      expect(await q(`select count(*)::int n from public.effi_accounts where slug = 'CFG_GT'`)).toBe(1);
+    });
+
     it('guarda la dirección de las funciones y la deja lista para los trabajos programados', async () => {
       await db.exec(`delete from vault.secrets where name = 'effi_functions_url'`);
       expect((await como(dueno, lista))!.funciones_listas).toBe(false);
